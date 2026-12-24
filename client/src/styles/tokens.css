@@ -2,11 +2,13 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     --canvas: #0b0c0e;
     --surface: #131518;
     --surface-elevated: #1a1d21;
     --surface-inset: #08090a;
     --surface-hover: #21252a;
+    --backdrop: rgba(0, 0, 0, 0.6);
 
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
@@ -15,7 +17,7 @@
     --text-primary: #f4f4f5;
     --text-secondary: #c4c9cf;
     --text-tertiary: #949aa3;
-    --text-muted: #7e8590;
+    --text-muted: #848b96;
 
     --accent: #10b981;
     --accent-hover: #34d399;
@@ -23,6 +25,8 @@
     --accent-on: #042419;
 
     --danger: #f87171;
+    --danger-solid: #dc2626;
+    --danger-hover: #ef4444;
     --danger-soft: rgba(248, 113, 113, 0.14);
     --warning: #fbbf24;
     --warning-soft: rgba(251, 191, 36, 0.14);
@@ -36,11 +40,13 @@
   }
 
   .light {
+    color-scheme: light;
     --canvas: #f3f5f4;
     --surface: #ffffff;
     --surface-elevated: #f8faf9;
     --surface-inset: #ebefed;
     --surface-hover: #e5ebe8;
+    --backdrop: rgba(15, 26, 21, 0.42);
 
     --border-subtle: rgba(15, 26, 21, 0.1);
     --border-strong: rgba(15, 26, 21, 0.2);
@@ -57,6 +63,8 @@
     --accent-on: #ffffff;
 
     --danger: #b91c1c;
+    --danger-solid: #b91c1c;
+    --danger-hover: #991b1b;
     --danger-soft: rgba(185, 28, 28, 0.1);
     --warning: #b45309;
     --warning-soft: rgba(180, 83, 9, 0.1);
@@ -78,7 +86,6 @@
     min-height: 100vh;
     background-color: var(--canvas);
     color: var(--text-primary);
-    transition: background-color 180ms ease, color 180ms ease;
   }
 
   code, kbd, pre, .font-mono {
@@ -105,6 +112,89 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.btn-tactile {
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.surface-control {
+  background-color: var(--surface-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.surface-control:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.ghost-control {
+  color: var(--text-tertiary);
+}
+
+.ghost-control:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+
+.modal-panel-enter-active,
+.modal-panel-leave-active {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.modal-panel-enter-from,
+.modal-panel-leave-to {
+  opacity: 0;
+  transform: scale(0.96) translateY(6px);
+}
+
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.menu-icon-swap {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease;
+}
+
+.mobile-menu-enter-active {
+  transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1), transform 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.mobile-menu-leave-active {
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.mobile-menu-enter-from {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+
+.mobile-menu-leave-to {
+  opacity: 0;
+  transform: translateY(-12px);
 }
 
 @media (prefers-reduced-motion: reduce) {
