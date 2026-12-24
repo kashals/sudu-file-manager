@@ -10,34 +10,38 @@ export function isEditableTarget(target) {
   return EDITABLE_TAGS.has(tagName) || target.isContentEditable === true;
 }
 
+function hasNoModifier(event) {
+  return !event.ctrlKey && !event.metaKey && !event.altKey;
+}
+
+function triggerPrevented(event, callback) {
+  event.preventDefault?.();
+  callback?.();
+  return true;
+}
+
 export function dispatchShortcut(event, handlers = {}) {
   if (!event || !event.key) {
     return false;
   }
-
   if (event.key === 'Escape') {
-    const handled = handlers.onEscape?.();
-    return Boolean(handled);
+    return Boolean(handlers.onEscape?.());
   }
-
-  if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 't') {
-    event.preventDefault?.();
-    handlers.onToggleTheme?.();
-    return true;
+  const lowerKey = event.key.toLowerCase();
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 't') {
+    return triggerPrevented(event, handlers.onToggleTheme);
   }
-
-  if (
-    event.key === '?'
-    && !event.ctrlKey
-    && !event.metaKey
-    && !event.altKey
-    && !isEditableTarget(event.target)
-  ) {
-    event.preventDefault?.();
-    handlers.onToggleShortcuts?.();
-    return true;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && lowerKey === 'k') {
+    return triggerPrevented(event, handlers.onFocusSearch);
   }
-
+  if (hasNoModifier(event) && !isEditableTarget(event.target)) {
+    if (event.key === '/') {
+      return triggerPrevented(event, handlers.onFocusSearch);
+    }
+    if (event.key === '?') {
+      return triggerPrevented(event, handlers.onToggleShortcuts);
+    }
+  }
   return false;
 }
 

@@ -1,9 +1,22 @@
 <script setup>
 import { AlertCircle, Archive, FileText, Files, Plus, RotateCw } from 'lucide-vue-next';
 import { SYSTEM_VIEWS } from '../../constants/folders.js';
+import { useDelayedLoading } from '../../composables/useDelayedLoading.js';
 import FolderItem from './FolderItem.vue';
 
-defineProps({
+const FOLDER_SKELETON_SLOTS = [
+  { id: 1, name: 'w-24' },
+  { id: 2, name: 'w-20' },
+  { id: 3, name: 'w-28' },
+];
+
+const WORKSPACE_VIEWS = [
+  { key: SYSTEM_VIEWS.ALL, label: 'All Notes', icon: Files },
+  { key: SYSTEM_VIEWS.UNASSIGNED, label: 'Unassigned', icon: FileText },
+  { key: SYSTEM_VIEWS.ARCHIVED, label: 'Archived', icon: Archive },
+];
+
+const props = defineProps({
   folders: {
     type: Array,
     required: true,
@@ -19,6 +32,10 @@ defineProps({
   isLoading: {
     type: Boolean,
     default: false,
+  },
+  hasLoaded: {
+    type: Boolean,
+    default: true,
   },
   error: {
     type: String,
@@ -40,11 +57,7 @@ const emit = defineEmits([
   'drop-note',
 ]);
 
-const WORKSPACE_VIEWS = [
-  { key: SYSTEM_VIEWS.ALL, label: 'All Notes', icon: Files },
-  { key: SYSTEM_VIEWS.UNASSIGNED, label: 'Unassigned', icon: FileText },
-  { key: SYSTEM_VIEWS.ARCHIVED, label: 'Archived', icon: Archive },
-];
+const showSkeleton = useDelayedLoading(() => props.isLoading);
 </script>
 
 <template>
@@ -111,20 +124,26 @@ const WORKSPACE_VIEWS = [
         </button>
       </div>
 
-      <div
-        v-if="isLoading && folders.length === 0"
+      <ul
+        v-if="showSkeleton && folders.length === 0"
         role="status"
-        class="space-y-1.5 px-1"
+        class="space-y-1 list-none p-0 m-0"
         aria-busy="true"
         aria-label="Loading folders"
       >
-        <div
-          v-for="slot in 3"
-          :key="slot"
-          class="h-9 animate-pulse"
-          style="background-color: var(--surface-elevated); border-radius: var(--radius-control);"
-        />
-      </div>
+        <li
+          v-for="slot in FOLDER_SKELETON_SLOTS"
+          :key="slot.id"
+          class="min-h-[44px] lg:min-h-[36px] px-2.5 flex items-center justify-between gap-2"
+          aria-hidden="true"
+        >
+          <span class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full skeleton-bar shrink-0" />
+            <span class="h-3 skeleton-bar" :class="slot.name" />
+          </span>
+          <span class="h-2.5 w-4 skeleton-bar shrink-0" />
+        </li>
+      </ul>
 
       <div
         v-else-if="error && folders.length === 0"
@@ -150,6 +169,8 @@ const WORKSPACE_VIEWS = [
           <span>Retry</span>
         </button>
       </div>
+
+      <div v-else-if="!hasLoaded && folders.length === 0" class="h-11 lg:h-9" aria-hidden="true" />
 
       <div v-else-if="folders.length === 0" class="py-1">
         <p class="px-2.5 py-1 text-xs m-0" style="color: var(--text-tertiary);">

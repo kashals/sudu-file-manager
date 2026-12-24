@@ -45,16 +45,21 @@ function parseValidatedInput(input) {
 
 export function createFolderStore(api) {
   const folders = ref([]);
-  const isLoading = ref(false);
+  const activeLoadCount = ref(0);
   const error = ref(null);
+  const hasLoaded = ref(false);
   const activeMutationCount = ref(0);
+  const isLoading = computed(() => activeLoadCount.value > 0);
   const isMutating = computed(() => activeMutationCount.value > 0);
+  let latestLoadSequence = 0;
 
   async function runMutation(action) {
+    latestLoadSequence += 1;
     activeMutationCount.value += 1;
     try {
       const result = await action();
       error.value = null;
+      hasLoaded.value = true;
       return result;
     } finally {
       activeMutationCount.value = Math.max(0, activeMutationCount.value - 1);
@@ -62,17 +67,25 @@ export function createFolderStore(api) {
   }
 
   async function loadFolders() {
-    isLoading.value = true;
+    const requestSequence = ++latestLoadSequence;
+    activeLoadCount.value += 1;
     error.value = null;
     try {
       const list = await api.fetchFolders();
-      folders.value = Array.isArray(list) ? list : [];
+      if (requestSequence === latestLoadSequence) {
+        folders.value = Array.isArray(list) ? list : [];
+      }
       return folders.value;
     } catch (err) {
-      error.value = err?.message || 'Unable to load folders.';
+      if (requestSequence === latestLoadSequence) {
+        error.value = err?.message || 'Unable to load folders.';
+      }
       return folders.value;
     } finally {
-      isLoading.value = false;
+      activeLoadCount.value = Math.max(0, activeLoadCount.value - 1);
+      if (activeLoadCount.value === 0) {
+        hasLoaded.value = true;
+      }
     }
   }
 
@@ -103,8 +116,9 @@ export function createFolderStore(api) {
 
   return {
     folders: readonly(folders),
-    isLoading: readonly(isLoading),
+    isLoading,
     error: readonly(error),
+    hasLoaded: readonly(hasLoaded),
     isMutating,
     loadFolders,
     addFolder,

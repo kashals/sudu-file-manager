@@ -154,3 +154,55 @@ export function updateFolder(folderId, payload) {
 export async function deleteFolder(folderId) {
   await performRequest(apiClient.delete(`/folders/${encodeURIComponent(folderId)}`));
 }
+
+export function cleanQueryParams(params = {}) {
+  const cleaned = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined) {
+      continue;
+    }
+    if (typeof value === 'string' && !value.trim()) {
+      continue;
+    }
+    cleaned[key] = typeof value === 'string' ? value.trim() : value;
+  }
+  return cleaned;
+}
+
+export function fetchNotes(params = {}) {
+  return performRequest(apiClient.get('/notes', { params: cleanQueryParams(params) }));
+}
+
+export function setNotePinned(noteId, pinned) {
+  return performRequest(apiClient.patch(`/notes/${encodeURIComponent(noteId)}/pin`, { pinned }));
+}
+
+export function setNoteArchived(noteId, archived) {
+  return performRequest(
+    apiClient.patch(`/notes/${encodeURIComponent(noteId)}/archive`, { archived })
+  );
+}
+
+export function moveNoteToFolder(noteId, folderId) {
+  return performRequest(
+    apiClient.patch(`/notes/${encodeURIComponent(noteId)}/folder`, { folderId: folderId || null })
+  );
+}
+
+export async function deleteNote(noteId) {
+  await performRequest(apiClient.delete(`/notes/${encodeURIComponent(noteId)}`));
+}
+
+export function batchArchiveNotes(noteIds, archived) {
+  return performRequest(apiClient.post('/notes/batch/archive', { noteIds, archived }));
+}
+
+export function batchMoveNotes(noteIds, folderId) {
+  return performRequest(
+    apiClient.post('/notes/batch/move', { noteIds, folderId: folderId || null })
+  );
+}
+
+export function batchDeleteNotes(noteIds) {
+  return performRequest(apiClient.post('/notes/batch/delete', { noteIds }));
+}

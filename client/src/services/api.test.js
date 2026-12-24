@@ -2,11 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import {
   apiClient,
+  batchArchiveNotes,
+  batchDeleteNotes,
+  batchMoveNotes,
+  cleanQueryParams,
   createFolder,
   deleteFolder,
+  deleteNote,
   fetchFolders,
+  fetchNotes,
   formatApiError,
   getDeviceId,
+  moveNoteToFolder,
+  setNoteArchived,
+  setNotePinned,
   updateFolder,
 } from './api.js';
 
@@ -164,6 +173,73 @@ describe('folder API client', () => {
       status: 409,
       details: [],
       retryAfter: null,
+    });
+  });
+});
+
+describe('note API client', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('prunes blank and null query parameters while preserving booleans', () => {
+    expect(
+      cleanQueryParams({
+        archived: false,
+        folderId: null,
+        category: undefined,
+        q: '  roadmap  ',
+        empty: '   ',
+        sort: 'updated_desc',
+      })
+    ).toEqual({
+      archived: false,
+      q: 'roadmap',
+      sort: 'updated_desc',
+    });
+  });
+
+  it('dispatches note list, single actions, and batch endpoints with encoded IDs', async () => {
+    const sampleNote = { id: 'n/1', title: 'Spec', pinned: false, archived: false };
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [sampleNote] });
+    const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({ data: sampleNote });
+    const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue({ status: 204 });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { affectedCount: 2 } });
+
+    expect(await fetchNotes({ archived: false, q: ' ', sort: 'updated_desc' })).toEqual([
+      sampleNote,
+    ]);
+    expect(getSpy).toHaveBeenCalledWith('/notes', {
+      params: { archived: false, sort: 'updated_desc' },
+    });
+
+    await setNotePinned('n/1', true);
+    expect(patchSpy).toHaveBeenNthCalledWith(1, '/notes/n%2F1/pin', { pinned: true });
+
+    await setNoteArchived('n/1', true);
+    expect(patchSpy).toHaveBeenNthCalledWith(2, '/notes/n%2F1/archive', { archived: true });
+
+    await moveNoteToFolder('n/1', '');
+    expect(patchSpy).toHaveBeenNthCalledWith(3, '/notes/n%2F1/folder', { folderId: null });
+
+    expect(await deleteNote('n/1')).toBeUndefined();
+    expect(deleteSpy).toHaveBeenCalledWith('/notes/n%2F1');
+
+    expect(await batchArchiveNotes(['n1', 'n2'], true)).toEqual({ affectedCount: 2 });
+    expect(postSpy).toHaveBeenNthCalledWith(1, '/notes/batch/archive', {
+      noteIds: ['n1', 'n2'],
+      archived: true,
+    });
+
+    await batchMoveNotes(['n1'], '');
+    expect(postSpy).toHaveBeenNthCalledWith(2, '/notes/batch/move', {
+      noteIds: ['n1'],
+      folderId: null,
+    });
+
+    await batchDeleteNotes(['n1', 'n2']);
+    expect(postSpy).toHaveBeenNthCalledWith(3, '/notes/batch/delete', {
+      noteIds: ['n1', 'n2'],
     });
   });
 });

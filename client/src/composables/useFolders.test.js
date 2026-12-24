@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFolderStore, validateFolderInput } from './useFolders.js';
 
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function createMockApi(overrides = {}) {
   return {
     fetchFolders: vi.fn().mockResolvedValue([]),
@@ -58,15 +68,54 @@ describe('createFolderStore', () => {
         .mockResolvedValueOnce([sample]),
     });
     const store = createFolderStore(api);
+    expect(store.hasLoaded.value).toBe(false);
 
     await store.loadFolders();
     expect(store.error.value).toBe('Service unavailable');
     expect(store.folders.value).toEqual([]);
     expect(store.isLoading.value).toBe(false);
+    expect(store.hasLoaded.value).toBe(true);
 
     await store.loadFolders();
     expect(store.error.value).toBeNull();
     expect(store.folders.value).toEqual([sample]);
+  });
+
+  it('discards stale concurrent and pre-mutation loadFolders responses', async () => {
+    const slowFetch = createDeferred();
+    const fastFetch = createDeferred();
+    const preMutationFetch = createDeferred();
+    const staleFolder = { id: 'f0', name: 'Old', color: '#10b981', noteCount: 0 };
+    const freshFolder = { id: 'f1', name: 'Fresh', color: '#10b981', noteCount: 1 };
+    const createdFolder = { id: 'f2', name: 'Created', color: '#0ea5e9', noteCount: 0 };
+    const api = createMockApi({
+      fetchFolders: vi
+        .fn()
+        .mockReturnValueOnce(slowFetch.promise)
+        .mockReturnValueOnce(fastFetch.promise)
+        .mockReturnValueOnce(preMutationFetch.promise),
+      createFolder: vi.fn().mockResolvedValue(createdFolder),
+    });
+    const store = createFolderStore(api);
+
+    const first = store.loadFolders();
+    const second = store.loadFolders();
+
+    fastFetch.resolve([freshFolder]);
+    await second;
+    expect(store.folders.value).toEqual([freshFolder]);
+
+    slowFetch.reject({ message: 'Stale timeout' });
+    await first;
+    expect(store.folders.value).toEqual([freshFolder]);
+    expect(store.error.value).toBeNull();
+
+    const raceFetch = store.loadFolders();
+    await store.addFolder({ name: 'Created', color: '#0ea5e9' });
+    preMutationFetch.resolve([staleFolder]);
+    await raceFetch;
+    expect(store.folders.value).toEqual([freshFolder, createdFolder]);
+    expect(store.isLoading.value).toBe(false);
   });
 
   it('creates, updates, and deletes folders while preserving state on errors', async () => {
@@ -114,6 +163,7 @@ describe('createFolderStore', () => {
 
     await store.addFolder({ name: 'Notes', color: '#10b981' });
     expect(store.error.value).toBeNull();
+    expect(store.hasLoaded.value).toBe(true);
     expect(store.folders.value).toEqual([created]);
   });
 });

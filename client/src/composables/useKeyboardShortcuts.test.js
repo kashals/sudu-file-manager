@@ -58,4 +58,26 @@ describe('useKeyboardShortcuts', () => {
     expect(dispatchShortcut(escEvent, { onEscape })).toBe(true);
     expect(onEscape).toHaveBeenCalledTimes(1);
   });
+
+  it('triggers focus search on slash outside inputs and Ctrl/Cmd+K anywhere', () => {
+    const onFocusSearch = vi.fn();
+
+    const slashEvent = createKeyEvent('/');
+    expect(dispatchShortcut(slashEvent, { onFocusSearch })).toBe(true);
+    expect(slashEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const slashInInput = createKeyEvent('/', { target: { tagName: 'INPUT' } });
+    expect(dispatchShortcut(slashInInput, { onFocusSearch })).toBe(false);
+
+    const ctrlK = createKeyEvent('k', { ctrlKey: true });
+    expect(dispatchShortcut(ctrlK, { onFocusSearch })).toBe(true);
+    expect(ctrlK.preventDefault).toHaveBeenCalledTimes(1);
+
+    const cmdK = createKeyEvent('K', { metaKey: true, target: { tagName: 'INPUT' } });
+    expect(dispatchShortcut(cmdK, { onFocusSearch })).toBe(true);
+    expect(dispatchShortcut(createKeyEvent('k', { ctrlKey: true, shiftKey: true }), { onFocusSearch })).toBe(
+      false
+    );
+    expect(onFocusSearch).toHaveBeenCalledTimes(3);
+  });
 });
