@@ -1,4 +1,4 @@
-# SUDU File Management System (v2)
+# SUDU File Management System
 
 Full-stack text note and folder workspace built for the SuDu AI Intern Full-Stack Web Developer pre-task.
 
@@ -82,10 +82,17 @@ npm run build
 | `POST` | `/api/folders` | Create folder (`name`, optional hex `color`) |
 | `PUT` | `/api/folders/{id}` | Rename folder or update hex color |
 | `DELETE` | `/api/folders/{id}` | Delete folder and unassign its notes safely |
-
-### Planned Component Endpoints
-
-- **Component 2 (Notes):** `GET /api/notes`, `GET /api/notes/{id}`, `POST /api/notes`, `PUT /api/notes/{id}`, `PATCH /api/notes/{id}/pin`, `PATCH /api/notes/{id}/archive`, `DELETE /api/notes/{id}`, plus batch endpoints
+| `GET` | `/api/notes` | List notes with optional `archived`, `folderId`, `category`, `q`, `sort` |
+| `GET` | `/api/notes/{id}` | Fetch a single workspace note |
+| `POST` | `/api/notes` | Create note (`title`, `content`, `category`, `tags`, `pinned`, `archived`, `folderId`) |
+| `PUT` | `/api/notes/{id}` | Update an existing note |
+| `PATCH` | `/api/notes/{id}/pin` | Pin or unpin an active note |
+| `PATCH` | `/api/notes/{id}/archive` | Archive or restore a note |
+| `PATCH` | `/api/notes/{id}/folder` | Move a note to a folder or unassign (`null`) |
+| `DELETE` | `/api/notes/{id}` | Permanently delete a note |
+| `POST` | `/api/notes/batch/archive` | Batch archive or restore multiple notes |
+| `POST` | `/api/notes/batch/move` | Batch move notes to a folder or unassign |
+| `POST` | `/api/notes/batch/delete` | Permanently delete multiple notes |
 
 ## Development Process (AI Usage Log)
 

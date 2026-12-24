@@ -28,12 +28,12 @@ class RateLimitFilterTest {
         String deviceId = "rate-limit-device-01";
 
         mockMvc.perform(get("/api/notes").header("X-Device-ID", deviceId))
-            .andExpect(status().isNotFound())
+            .andExpect(status().isOk())
             .andExpect(header().string("X-RateLimit-Limit", "2"))
             .andExpect(header().string("X-RateLimit-Remaining", "1"));
 
         mockMvc.perform(get("/api/notes").header("X-Device-ID", deviceId))
-            .andExpect(status().isNotFound())
+            .andExpect(status().isOk())
             .andExpect(header().string("X-RateLimit-Limit", "2"))
             .andExpect(header().string("X-RateLimit-Remaining", "0"));
 

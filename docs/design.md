@@ -1,4 +1,4 @@
-# Design Specification: SUDU File Management System (v2)
+# Design Specification: SUDU File Management System
 
 ## 1. Overview & Preferred Stack
 
