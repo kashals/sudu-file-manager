@@ -1,0 +1,136 @@
+import axios from 'axios';
+
+const DEVICE_ID_KEY = 'sudu_device_id';
+const DEVICE_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (typeof window !== 'undefined' ? '/api' : 'http://localhost:8080/api');
+
+function generateDeviceId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const randomPart = Math.random().toString(36).slice(2, 12);
+  const timePart = Date.now().toString(36);
+  return `ws_${timePart}_${randomPart}`;
+}
+
+export function getDeviceId(storage = typeof window !== 'undefined' ? window.localStorage : null) {
+  if (!storage) {
+    return 'default-workspace';
+  }
+  try {
+    const existing = storage.getItem(DEVICE_ID_KEY);
+    if (existing && DEVICE_ID_PATTERN.test(existing)) {
+      return existing;
+    }
+    const created = generateDeviceId();
+    storage.setItem(DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return generateDeviceId();
+  }
+}
+
+export function formatApiError(error) {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status ?? null;
+    const data = error.response?.data;
+    const rawRetryAfter = error.response?.headers?.['retry-after'];
+    const parsedRetry = rawRetryAfter ? Number.parseInt(String(rawRetryAfter), 10) : NaN;
+    const retryAfter = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : null;
+    const details = Array.isArray(data?.details) ? data.details : [];
+    const code = typeof data?.code === 'string' ? data.code : null;
+
+    if (status === 429) {
+      const waitNote = retryAfter ? ` Retry in ${retryAfter}s.` : '';
+      return {
+        message: (data?.error || 'Rate limit exceeded.') + waitNote,
+        code: code || 'RATE_LIMIT_EXCEEDED',
+        status,
+        details,
+        retryAfter,
+      };
+    }
+
+    if (data && typeof data.error === 'string' && data.error.trim()) {
+      return {
+        message: data.error,
+        code,
+        status,
+        details,
+        retryAfter,
+      };
+    }
+
+    if (error.code === 'ECONNABORTED') {
+      return {
+        message: 'Request timed out. Server did not respond.',
+        code: 'TIMEOUT',
+        status,
+        details: [],
+        retryAfter: null,
+      };
+    }
+
+    if (!error.response) {
+      return {
+        message: 'Unable to connect to backend service.',
+        code: 'NETWORK_ERROR',
+        status: null,
+        details: [],
+        retryAfter: null,
+      };
+    }
+
+    return {
+      message: error.message || 'Unexpected request failure.',
+      code,
+      status,
+      details,
+      retryAfter,
+    };
+  }
+
+  if (error instanceof Error) {
+    return {
+      message: error.message,
+      code: null,
+      status: null,
+      details: [],
+      retryAfter: null,
+    };
+  }
+
+  return {
+    message: 'An unknown error occurred.',
+    code: null,
+    status: null,
+    details: [],
+    retryAfter: null,
+  };
+}
+
+export const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 10000,
+});
+
+apiClient.interceptors.request.use((config) => {
+  config.headers = config.headers || {};
+  config.headers['X-Device-ID'] = getDeviceId();
+  return config;
+});
+
+export async function checkHealth() {
+  try {
+    const response = await apiClient.get('/health');
+    return response.data;
+  } catch (error) {
+    throw formatApiError(error);
+  }
+}
