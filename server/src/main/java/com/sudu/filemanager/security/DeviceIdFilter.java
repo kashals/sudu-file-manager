@@ -62,4 +62,12 @@ public class DeviceIdFilter extends OncePerRequestFilter {
         request.setAttribute(ATTR_DEVICE_ID, trimmed);
         filterChain.doFilter(request, response);
     }
+
+    public static String resolveDeviceId(HttpServletRequest request) {
+        Object attr = request.getAttribute(ATTR_DEVICE_ID);
+        if (attr instanceof String deviceId && !deviceId.isBlank()) {
+            return deviceId;
+        }
+        return DEFAULT_DEVICE_ID;
+    }
 }

@@ -71,17 +71,20 @@ npm run build
 
 ## API Endpoints
 
-### Available in Phase 1
+### Implemented Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Service health and timestamp check |
 | `GET` | `/actuator/health` | Spring Actuator readiness probe |
 | `GET` | `/swagger-ui.html` | Interactive OpenAPI documentation |
+| `GET` | `/api/folders` | List workspace folders with active note counts |
+| `POST` | `/api/folders` | Create folder (`name`, optional hex `color`) |
+| `PUT` | `/api/folders/{id}` | Rename folder or update hex color |
+| `DELETE` | `/api/folders/{id}` | Delete folder and unassign its notes safely |
 
 ### Planned Component Endpoints
 
-- **Component 1 (Folders):** `GET /api/folders`, `POST /api/folders`, `PUT /api/folders/{id}`, `DELETE /api/folders/{id}`
 - **Component 2 (Notes):** `GET /api/notes`, `GET /api/notes/{id}`, `POST /api/notes`, `PUT /api/notes/{id}`, `PATCH /api/notes/{id}/pin`, `PATCH /api/notes/{id}/archive`, `DELETE /api/notes/{id}`, plus batch endpoints
 
 ## Development Process (AI Usage Log)

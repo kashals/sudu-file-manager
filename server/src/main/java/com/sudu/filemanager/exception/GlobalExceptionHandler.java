@@ -87,6 +87,13 @@ public class GlobalExceptionHandler {
             .body(ApiErrorResponse.of(ex.getMessage(), "NOT_FOUND"));
     }
 
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {
+        return ResponseEntity
+            .status(HttpStatus.CONFLICT)
+            .body(ApiErrorResponse.of(ex.getMessage(), "CONFLICT"));
+    }
+
     @ExceptionHandler({ NoResourceFoundException.class, NoHandlerFoundException.class })
     public ResponseEntity<ApiErrorResponse> handleRouteNotFound() {
         return ResponseEntity
