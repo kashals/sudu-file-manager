@@ -1,0 +1,20 @@
+# Compiled binaries and build artifacts
+server/target/
+client/dist/
+client/node_modules/
+
+# Environment and local configuration
+.env
+.env.local
+.env.*.local
+server/*.db
+server/*.mv.db
+server/*.trace.db
+
+# IDE and OS metadata
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+*.iml
