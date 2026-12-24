@@ -5,10 +5,6 @@ import AppHeader from './AppHeader.vue';
 import { useBodyScrollLock } from '../../composables/useDialogFocus.js';
 
 const props = defineProps({
-  sectionLabel: {
-    type: String,
-    default: 'All Notes',
-  },
   isDark: {
     type: Boolean,
     required: true,
@@ -59,7 +55,6 @@ onUnmounted(() => {
 <template>
   <div class="min-h-screen flex flex-col" style="background-color: var(--canvas); color: var(--text-primary);">
     <AppHeader
-      :section-label="sectionLabel"
       :is-dark="isDark"
       :is-sidebar-open="isSidebarOpen"
       @toggle-sidebar="toggleSidebar"

@@ -126,11 +126,31 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-export async function checkHealth() {
+async function performRequest(requestPromise) {
   try {
-    const response = await apiClient.get('/health');
+    const response = await requestPromise;
     return response.data;
   } catch (error) {
     throw formatApiError(error);
   }
+}
+
+export function checkHealth() {
+  return performRequest(apiClient.get('/health'));
+}
+
+export function fetchFolders() {
+  return performRequest(apiClient.get('/folders'));
+}
+
+export function createFolder(payload) {
+  return performRequest(apiClient.post('/folders', payload));
+}
+
+export function updateFolder(folderId, payload) {
+  return performRequest(apiClient.put(`/folders/${encodeURIComponent(folderId)}`, payload));
+}
+
+export async function deleteFolder(folderId) {
+  await performRequest(apiClient.delete(`/folders/${encodeURIComponent(folderId)}`));
 }

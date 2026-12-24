@@ -37,6 +37,17 @@ export function getFocusableElements(container) {
   return container ? Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)) : [];
 }
 
+export function resolveInitialFocusTarget(container) {
+  if (!container) {
+    return null;
+  }
+  const marked = container.querySelector('[data-initial-focus]');
+  if (marked && !marked.disabled) {
+    return marked;
+  }
+  return getFocusableElements(container)[0] ?? container;
+}
+
 function resolveWrappedTarget(focusables, current, shiftKey) {
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
@@ -53,9 +64,14 @@ function resolveWrappedTarget(focusables, current, shiftKey) {
 }
 
 function wrapTabFocus(event, container, activeElement) {
+  if (!container) {
+    return false;
+  }
   const focusables = getFocusableElements(container);
   if (focusables.length === 0) {
-    return false;
+    event.preventDefault?.();
+    container.focus?.();
+    return true;
   }
   const current = activeElement ?? globalThis.document?.activeElement;
   const target = resolveWrappedTarget(focusables, current, event.shiftKey);
@@ -111,26 +127,42 @@ function restorePreviousFocus(previousElement) {
   }
 }
 
-export function useDialogFocus({ isOpen, containerRef, initialFocusRef, onClose, canClose }) {
+export function useDialogFocus({ isOpen, containerRef, onClose, canClose }) {
   useBodyScrollLock(isOpen);
   let previousActiveElement = null;
   let opened = false;
+  let listening = false;
+
+  function handleDocumentKeydown(event) {
+    trapFocusKeydown(event, containerRef?.value, { onClose, canClose });
+  }
+
+  function detachKeydownListener() {
+    if (listening) {
+      globalThis.document?.removeEventListener?.('keydown', handleDocumentKeydown);
+      listening = false;
+    }
+  }
 
   function focusDialogOnOpen() {
     opened = true;
     const active = globalThis.document?.activeElement;
     previousActiveElement = active && typeof active.focus === 'function' ? active : null;
+    if (!listening) {
+      globalThis.document?.addEventListener?.('keydown', handleDocumentKeydown);
+      listening = true;
+    }
     nextTick(() => {
       if (!opened) {
         return;
       }
-      const target = initialFocusRef?.value ?? getFocusableElements(containerRef?.value)[0];
-      target?.focus?.();
+      resolveInitialFocusTarget(containerRef?.value)?.focus?.();
     });
   }
 
   function restoreOnClose() {
     opened = false;
+    detachKeydownListener();
     restorePreviousFocus(previousActiveElement);
     previousActiveElement = null;
   }
@@ -139,6 +171,6 @@ export function useDialogFocus({ isOpen, containerRef, initialFocusRef, onClose,
   onUnmounted(restoreOnClose);
 
   return {
-    handleKeydown: (event) => trapFocusKeydown(event, containerRef?.value, { onClose, canClose }),
+    handleKeydown: handleDocumentKeydown,
   };
 }

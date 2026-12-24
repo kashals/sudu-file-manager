@@ -25,12 +25,11 @@ function getToastAccent(variant) {
         <div
           v-for="toast in toasts"
           :key="toast.id"
-          class="pointer-events-auto w-fit max-w-[calc(100vw-1.5rem)] sm:min-w-[260px] sm:max-w-[360px] flex items-center gap-2 sm:gap-2.5 pl-3 pr-0.5 py-0.5 sm:pl-3.5 sm:pr-1 sm:py-1 border"
+          class="pointer-events-auto w-fit max-w-[calc(100vw-1.5rem)] sm:min-w-[260px] sm:max-w-[360px] flex items-center gap-2 sm:gap-2.5 pl-3 pr-0.5 py-0.5 sm:pl-3.5 sm:pr-1 sm:py-1"
           :role="toast.variant === 'error' ? 'alert' : 'status'"
           :aria-live="toast.variant === 'error' ? 'assertive' : 'polite'"
           style="
             background-color: var(--surface-elevated);
-            border-color: var(--border-strong);
             border-radius: var(--radius-card);
             box-shadow: var(--shadow-modal);
             color: var(--text-primary);

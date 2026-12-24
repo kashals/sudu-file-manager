@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
-import { formatApiError, getDeviceId } from './api.js';
+import {
+  apiClient,
+  createFolder,
+  deleteFolder,
+  fetchFolders,
+  formatApiError,
+  getDeviceId,
+  updateFolder,
+} from './api.js';
 
 function createMemoryStorage(initial = {}) {
   const store = new Map(Object.entries(initial));
@@ -103,6 +111,57 @@ describe('formatApiError', () => {
       message: 'Unable to connect to backend service.',
       code: 'NETWORK_ERROR',
       status: null,
+      details: [],
+      retryAfter: null,
+    });
+  });
+});
+
+describe('folder API client', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('requests folder CRUD endpoints with URL encoding and returns payloads', async () => {
+    const sampleFolder = { id: 'fld/1', name: 'Specs', color: '#10b981', noteCount: 0 };
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [sampleFolder] });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: sampleFolder });
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: { ...sampleFolder, name: 'API' } });
+    const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue({ status: 204 });
+
+    expect(await fetchFolders()).toEqual([sampleFolder]);
+    expect(getSpy).toHaveBeenCalledWith('/folders');
+
+    expect(await createFolder({ name: 'Specs', color: '#10b981' })).toEqual(sampleFolder);
+    expect(postSpy).toHaveBeenCalledWith('/folders', { name: 'Specs', color: '#10b981' });
+
+    expect(await updateFolder('fld/1', { name: 'API' })).toEqual({ ...sampleFolder, name: 'API' });
+    expect(putSpy).toHaveBeenCalledWith('/folders/fld%2F1', { name: 'API' });
+
+    expect(await deleteFolder('fld/1')).toBeUndefined();
+    expect(deleteSpy).toHaveBeenCalledWith('/folders/fld%2F1');
+  });
+
+  it('normalizes backend conflict errors from folder mutations', async () => {
+    const conflictError = new AxiosError(
+      'Conflict',
+      'ERR_BAD_REQUEST',
+      { headers: new AxiosHeaders() },
+      null,
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { error: 'Folder name already exists', code: 'CONFLICT' },
+      }
+    );
+    vi.spyOn(apiClient, 'post').mockRejectedValue(conflictError);
+
+    await expect(createFolder({ name: 'Specs', color: '#10b981' })).rejects.toEqual({
+      message: 'Folder name already exists',
+      code: 'CONFLICT',
+      status: 409,
       details: [],
       retryAfter: null,
     });

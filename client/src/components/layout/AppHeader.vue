@@ -2,10 +2,6 @@
 import { FolderKanban, Keyboard, Menu, Moon, Sun, X } from 'lucide-vue-next';
 
 defineProps({
-  sectionLabel: {
-    type: String,
-    default: 'All Notes',
-  },
   isDark: {
     type: Boolean,
     required: true,
@@ -21,37 +17,23 @@ const emit = defineEmits(['toggle-sidebar', 'toggle-theme', 'open-shortcuts']);
 
 <template>
   <header
-    class="sticky top-0 z-50 flex items-center justify-between h-[60px] px-4 sm:px-6 border-b"
+    class="sticky top-0 z-50 flex items-center justify-between h-[60px] px-4 sm:px-6 border-b transition-[border-color] duration-150"
     :style="{
       backgroundColor: isSidebarOpen ? 'var(--canvas)' : 'var(--surface)',
       borderColor: isSidebarOpen ? 'transparent' : 'var(--border-subtle)',
       color: 'var(--text-primary)',
     }"
   >
-    <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-      <span
-        class="w-9 h-9 flex items-center justify-center shrink-0"
-        style="
-          background-color: var(--accent-soft);
-          color: var(--accent);
-          border-radius: var(--radius-control);
-        "
+    <div class="flex items-center gap-2.5 min-w-0">
+      <FolderKanban
+        :size="20"
+        class="shrink-0"
+        style="color: var(--accent);"
         aria-hidden="true"
-      >
-        <FolderKanban :size="18" />
-      </span>
-
-      <div class="flex items-center gap-2.5 min-w-0">
-        <h1 class="text-base font-semibold tracking-tight leading-tight truncate m-0">
-          SUDU File Manager
-        </h1>
-        <span class="hidden sm:inline text-xs font-mono" style="color: var(--text-muted);" aria-hidden="true">
-          /
-        </span>
-        <span class="hidden sm:inline text-sm truncate" style="color: var(--text-secondary);">
-          {{ sectionLabel }}
-        </span>
-      </div>
+      />
+      <h1 class="text-[15px] font-semibold leading-tight truncate m-0">
+        SUDU File Manager
+      </h1>
     </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
