@@ -146,8 +146,27 @@ describe('createFolderStore', () => {
     expect(store.folders.value).toEqual([updated]);
 
     await store.removeFolder('f1');
+    expect(api.deleteFolder).toHaveBeenLastCalledWith('f1', 'unassign');
     expect(store.folders.value).toEqual([]);
     expect(store.isMutating.value).toBe(false);
+  });
+
+  it('forwards explicit archive and delete noteAction options when removing folders', async () => {
+    const f1 = { id: 'f1', name: 'Work', color: '#10b981', noteCount: 2 };
+    const f2 = { id: 'f2', name: 'Temp', color: '#0ea5e9', noteCount: 1 };
+    const api = createMockApi({
+      fetchFolders: vi.fn().mockResolvedValue([f1, f2]),
+    });
+    const store = createFolderStore(api);
+
+    await store.loadFolders();
+    await store.removeFolder('f1', 'archive');
+    expect(api.deleteFolder).toHaveBeenNthCalledWith(1, 'f1', 'archive');
+    expect(store.folders.value).toEqual([f2]);
+
+    await store.removeFolder('f2', 'delete');
+    expect(api.deleteFolder).toHaveBeenNthCalledWith(2, 'f2', 'delete');
+    expect(store.folders.value).toEqual([]);
   });
 
   it('clears stale load error after a successful folder mutation', async () => {

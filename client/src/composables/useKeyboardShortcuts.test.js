@@ -45,14 +45,23 @@ describe('useKeyboardShortcuts', () => {
     expect(onToggleShortcuts).not.toHaveBeenCalled();
   });
 
-  it('triggers theme toggle on Alt+T and escape handler on Escape', () => {
+  it('triggers theme toggle on Alt+T, new note on Alt+N, and escape handler on Escape', () => {
     const onToggleTheme = vi.fn();
+    const onNewNote = vi.fn();
     const onEscape = vi.fn(() => true);
 
     const themeEvent = createKeyEvent('t', { altKey: true });
     expect(dispatchShortcut(themeEvent, { onToggleTheme })).toBe(true);
     expect(themeEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
+
+    const newNoteEvent = createKeyEvent('n', { altKey: true });
+    expect(dispatchShortcut(newNoteEvent, { onNewNote })).toBe(true);
+    expect(newNoteEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(onNewNote).toHaveBeenCalledTimes(1);
+    expect(dispatchShortcut(createKeyEvent('n', { altKey: true, shiftKey: true }), { onNewNote })).toBe(
+      false
+    );
 
     const escEvent = createKeyEvent('Escape', { target: { tagName: 'INPUT' } });
     expect(dispatchShortcut(escEvent, { onEscape })).toBe(true);

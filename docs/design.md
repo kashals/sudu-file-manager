@@ -12,10 +12,11 @@ A full-stack workspace and note management application built for the SUDU.AI Ful
 ## 2. Scope (Approach A: Focused Workspace)
 
 - Full Note CRUD (Create, Read, Update, Delete with confirmation modal)
-- Folder sidebar with custom colors, drag-and-drop assignment, note counts, and safe note unassignment on folder deletion (`ON DELETE SET NULL` scoped by device workspace)
-- Organization tools: categories, tags, pinning, archiving, full-text search, category/tag/date filter popovers, grid/list view toggle
+- Folder sidebar with custom colors, drag-and-drop assignment, note counts, and 1-step deletion options (`unassign`, `archive`, or `delete` active notes while preserving archived notes, scoped by device workspace)
+- Organization tools: categories, tags, pinning, archiving, plain-text search across rich-text HTML notes, category/tag/date filter popovers, grid/list view toggle, and client-side pagination (12 notes per page)
 - Batch operations (select multiple, move, archive/restore, delete)
-- Editor modal with autosave, dirty-state close guard, and keyboard shortcuts (`Ctrl/Cmd+K`, `/`, `Alt+N`, `Esc`, `?`)
+- Full-screen distraction-free TipTap rich-text document editor with formatting toolbar, Properties drawer, system-style first-line auto-titling, toggleable autosave, dirty-state close guard, and keyboard shortcuts (`Ctrl/Cmd+K`, `/`, `Alt+N`, `Ctrl/Cmd+S`, `Esc`, `?`)
+- Touch-first mobile controls including card long-press action sheets (with accessible button and desktop context-menu fallbacks) and bottom-right floating creation trigger
 - Dark and light SUDU emerald themes with instant switching and persistent storage
 - `X-Device-ID` multi-tenant workspace isolation without requiring user accounts
 - Excludes PIN locking and security-question recovery (out of prompt scope)
@@ -31,7 +32,7 @@ Reading this as: personal note and file management workbench for developers and 
 - **Radius Scale:** Deliberate three-tier scale (`6px` controls, `10px` cards, `14px` modals) rather than uniform pill styling.
 - **Depth Strategy:** Subtle translucent borders paired with single-ring dark elevation (`box-shadow`) and soft layered elevation on light surfaces; never mixing heavy drop shadows with thick borders.
 - **Iconography:** Single library (`lucide-vue-next`) using purposeful semantic icons only.
-- **XSS Prevention:** Plain-text note editor and rendered `<textarea>`/`<p>` previews avoid `v-html` injection surfaces entirely.
+- **XSS Prevention:** TipTap ProseMirror schema-backed editor and plain-text card preview extraction avoid `v-html` injection surfaces entirely.
 
 ### Shneiderman's 8 Golden Rules Alignment
 

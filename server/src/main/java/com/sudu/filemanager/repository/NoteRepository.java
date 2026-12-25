@@ -25,7 +25,7 @@ public interface NoteRepository extends JpaRepository<Note, String> {
           AND (:category IS NULL OR LOWER(n.category) = LOWER(:category))
           AND (:searchPattern IS NULL
                OR LOWER(n.title) LIKE :searchPattern ESCAPE '\\'
-               OR LOWER(n.content) LIKE :searchPattern ESCAPE '\\')
+               OR LOWER(COALESCE(n.contentText, n.content)) LIKE :searchPattern ESCAPE '\\')
         """)
     List<Note> findFiltered(
         @Param("deviceId") String deviceId,

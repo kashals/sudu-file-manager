@@ -373,6 +373,46 @@ class NoteControllerTest {
             .andExpect(jsonPath("$.content").value(scriptPayload));
     }
 
+    @Test
+    void searchMatchesExtractedHtmlPlainTextAndIgnoresHtmlMarkup() throws Exception {
+        String deviceId = "note-html-search-dev-01";
+        String richHtml = "<p style=\"text-align: center\"><strong>Hello</strong> <em>world</em></p>"
+            + "<ul data-type=\"taskList\"><li data-checked=\"true\"><p>Ship fix &amp; verify</p></li></ul>";
+
+        String noteId = createNote(deviceId, "Release Notes", richHtml, false, null);
+
+        mockMvc.perform(get("/api/notes").param("q", "hello world").header("X-Device-ID", deviceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].id").value(noteId));
+
+        mockMvc.perform(get("/api/notes").param("q", "ship fix & verify").header("X-Device-ID", deviceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)));
+
+        for (String htmlKeyword : java.util.List.of("strong", "center", "checked", "tasklist")) {
+            mockMvc.perform(get("/api/notes").param("q", htmlKeyword).header("X-Device-ID", deviceId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        }
+
+        mockMvc.perform(put("/api/notes/" + noteId)
+                .header("X-Device-ID", deviceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new CreatePayload("Release Notes", "<p>Updated plain summary</p>")
+                )))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/notes").param("q", "updated plain summary").header("X-Device-ID", deviceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)));
+
+        mockMvc.perform(get("/api/notes").param("q", "hello world").header("X-Device-ID", deviceId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private String createFolder(String deviceId, String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/folders")
                 .header("X-Device-ID", deviceId)

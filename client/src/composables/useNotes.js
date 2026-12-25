@@ -1,13 +1,25 @@
 import { computed, readonly, ref } from 'vue';
 import {
+  AUTO_DERIVED_TITLE_MAX_LENGTH,
+  DEFAULT_NOTE_CATEGORY,
+  NOTE_CATEGORY_MAX_LENGTH,
+  NOTE_CONTENT_MAX_LENGTH,
+  NOTE_MAX_TAGS,
+  NOTE_TAG_MAX_LENGTH,
+  NOTE_TITLE_MAX_LENGTH,
+} from '../constants/notes.js';
+import { normalizeStoredContent, resolveNoteTitle } from '../utils/noteContent.js';
+import {
   batchArchiveNotes,
   batchDeleteNotes,
   batchMoveNotes,
+  createNote,
   deleteNote,
   fetchNotes,
   moveNoteToFolder,
   setNoteArchived,
   setNotePinned,
+  updateNote,
 } from '../services/api.js';
 
 export const BATCH_CHUNK_SIZE = 100;
@@ -18,6 +30,105 @@ export function chunkIds(noteIds, size = BATCH_CHUNK_SIZE) {
     chunks.push(noteIds.slice(index, index + size));
   }
   return chunks;
+}
+
+export function normalizeNoteTags(rawTags) {
+  if (!Array.isArray(rawTags) || rawTags.length === 0) {
+    return { valid: true, tags: [], error: null };
+  }
+  const seenLower = new Set();
+  const tags = [];
+  for (const rawTag of rawTags) {
+    if (typeof rawTag !== 'string') {
+      continue;
+    }
+    const trimmed = rawTag.trim();
+    if (!trimmed) {
+      continue;
+    }
+    if (trimmed.length > NOTE_TAG_MAX_LENGTH) {
+      return {
+        valid: false,
+        tags,
+        error: `Tag must not exceed ${NOTE_TAG_MAX_LENGTH} characters`,
+      };
+    }
+    const lower = trimmed.toLowerCase();
+    if (!seenLower.has(lower)) {
+      seenLower.add(lower);
+      tags.push(trimmed);
+    }
+  }
+  if (tags.length > NOTE_MAX_TAGS) {
+    return {
+      valid: false,
+      tags,
+      error: `At most ${NOTE_MAX_TAGS} tags are allowed`,
+    };
+  }
+  return { valid: true, tags, error: null };
+}
+
+export function validateNoteInput(input = {}) {
+  const rawContent = typeof input.content === 'string' ? input.content : '';
+  const content = normalizeStoredContent(rawContent);
+  if (content.length > NOTE_CONTENT_MAX_LENGTH) {
+    return {
+      valid: false,
+      payload: null,
+      error: `Content must not exceed ${NOTE_CONTENT_MAX_LENGTH} characters`,
+    };
+  }
+  const title = resolveNoteTitle(input.title, content, AUTO_DERIVED_TITLE_MAX_LENGTH);
+  if (!title) {
+    return { valid: false, payload: null, error: 'Add a title or write something in the note' };
+  }
+  if (title.length > NOTE_TITLE_MAX_LENGTH) {
+    return {
+      valid: false,
+      payload: null,
+      error: `Title must not exceed ${NOTE_TITLE_MAX_LENGTH} characters`,
+    };
+  }
+  const rawCategory = typeof input.category === 'string' ? input.category.trim() : '';
+  const category = rawCategory || DEFAULT_NOTE_CATEGORY;
+  if (category.length > NOTE_CATEGORY_MAX_LENGTH) {
+    return {
+      valid: false,
+      payload: null,
+      error: `Category must not exceed ${NOTE_CATEGORY_MAX_LENGTH} characters`,
+    };
+  }
+  const tagResult = normalizeNoteTags(input.tags);
+  if (!tagResult.valid) {
+    return { valid: false, payload: null, error: tagResult.error };
+  }
+  const archived = Boolean(input.archived);
+  const pinned = !archived && Boolean(input.pinned);
+  const folderId =
+    typeof input.folderId === 'string' && input.folderId.trim() ? input.folderId.trim() : null;
+
+  return {
+    valid: true,
+    payload: {
+      title,
+      content,
+      category,
+      tags: tagResult.tags,
+      pinned,
+      archived,
+      folderId,
+    },
+    error: null,
+  };
+}
+
+function parseValidatedNoteInput(input) {
+  const result = validateNoteInput(input);
+  if (!result.valid) {
+    throw new Error(result.error);
+  }
+  return result.payload;
 }
 
 export function createNoteStore(api) {
@@ -92,6 +203,21 @@ export function createNoteStore(api) {
     notes.value = notes.value.filter((note) => !idSet.has(note.id));
   }
 
+  function addNote(input) {
+    const payload = parseValidatedNoteInput(input);
+    return runMutation(async () => {
+      const created = await api.createNote(payload);
+      notes.value = [created, ...notes.value];
+      hasLoaded.value = true;
+      return created;
+    });
+  }
+
+  function editNote(noteId, input) {
+    const payload = parseValidatedNoteInput(input);
+    return runMutation(async () => replaceNote(await api.updateNote(noteId, payload)));
+  }
+
   function togglePin(noteId, pinned) {
     return runMutation(async () => replaceNote(await api.setNotePinned(noteId, pinned)));
   }
@@ -154,6 +280,8 @@ export function createNoteStore(api) {
     hasLoaded: readonly(hasLoaded),
     isMutating,
     loadNotes,
+    addNote,
+    editNote,
     togglePin,
     toggleArchive,
     moveNote,
@@ -166,6 +294,8 @@ export function createNoteStore(api) {
 
 const defaultNoteStore = createNoteStore({
   fetchNotes,
+  createNote,
+  updateNote,
   setNotePinned,
   setNoteArchived,
   moveNoteToFolder,

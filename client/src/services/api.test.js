@@ -7,6 +7,7 @@ import {
   batchMoveNotes,
   cleanQueryParams,
   createFolder,
+  createNote,
   deleteFolder,
   deleteNote,
   fetchFolders,
@@ -17,6 +18,7 @@ import {
   setNoteArchived,
   setNotePinned,
   updateFolder,
+  updateNote,
 } from './api.js';
 
 function createMemoryStorage(initial = {}) {
@@ -148,7 +150,12 @@ describe('folder API client', () => {
     expect(putSpy).toHaveBeenCalledWith('/folders/fld%2F1', { name: 'API' });
 
     expect(await deleteFolder('fld/1')).toBeUndefined();
-    expect(deleteSpy).toHaveBeenCalledWith('/folders/fld%2F1');
+    expect(deleteSpy).toHaveBeenCalledWith('/folders/fld%2F1', undefined);
+
+    expect(await deleteFolder('fld/1', 'delete')).toBeUndefined();
+    expect(deleteSpy).toHaveBeenCalledWith('/folders/fld%2F1', {
+      params: { noteAction: 'delete' },
+    });
   });
 
   it('normalizes backend conflict errors from folder mutations', async () => {
@@ -199,12 +206,16 @@ describe('note API client', () => {
     });
   });
 
-  it('dispatches note list, single actions, and batch endpoints with encoded IDs', async () => {
+  it('dispatches note list, CRUD, single actions, and batch endpoints with encoded IDs', async () => {
     const sampleNote = { id: 'n/1', title: 'Spec', pinned: false, archived: false };
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [sampleNote] });
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: sampleNote });
     const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({ data: sampleNote });
     const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue({ status: 204 });
-    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { affectedCount: 2 } });
+    const postSpy = vi
+      .spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: sampleNote })
+      .mockResolvedValue({ data: { affectedCount: 2 } });
 
     expect(await fetchNotes({ archived: false, q: ' ', sort: 'updated_desc' })).toEqual([
       sampleNote,
@@ -212,6 +223,12 @@ describe('note API client', () => {
     expect(getSpy).toHaveBeenCalledWith('/notes', {
       params: { archived: false, sort: 'updated_desc' },
     });
+
+    expect(await createNote({ title: 'Spec', content: 'Body' })).toEqual(sampleNote);
+    expect(postSpy).toHaveBeenNthCalledWith(1, '/notes', { title: 'Spec', content: 'Body' });
+
+    expect(await updateNote('n/1', { title: 'Spec 2', content: 'Updated' })).toEqual(sampleNote);
+    expect(putSpy).toHaveBeenCalledWith('/notes/n%2F1', { title: 'Spec 2', content: 'Updated' });
 
     await setNotePinned('n/1', true);
     expect(patchSpy).toHaveBeenNthCalledWith(1, '/notes/n%2F1/pin', { pinned: true });
@@ -226,19 +243,19 @@ describe('note API client', () => {
     expect(deleteSpy).toHaveBeenCalledWith('/notes/n%2F1');
 
     expect(await batchArchiveNotes(['n1', 'n2'], true)).toEqual({ affectedCount: 2 });
-    expect(postSpy).toHaveBeenNthCalledWith(1, '/notes/batch/archive', {
+    expect(postSpy).toHaveBeenNthCalledWith(2, '/notes/batch/archive', {
       noteIds: ['n1', 'n2'],
       archived: true,
     });
 
     await batchMoveNotes(['n1'], '');
-    expect(postSpy).toHaveBeenNthCalledWith(2, '/notes/batch/move', {
+    expect(postSpy).toHaveBeenNthCalledWith(3, '/notes/batch/move', {
       noteIds: ['n1'],
       folderId: null,
     });
 
     await batchDeleteNotes(['n1', 'n2']);
-    expect(postSpy).toHaveBeenNthCalledWith(3, '/notes/batch/delete', {
+    expect(postSpy).toHaveBeenNthCalledWith(4, '/notes/batch/delete', {
       noteIds: ['n1', 'n2'],
     });
   });

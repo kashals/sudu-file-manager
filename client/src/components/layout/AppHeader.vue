@@ -1,5 +1,5 @@
 <script setup>
-import { FolderKanban, Keyboard, Menu, Moon, Sun, X } from 'lucide-vue-next';
+import { Keyboard, Menu, Moon, Sun, X } from 'lucide-vue-next';
 
 defineProps({
   isDark: {
@@ -24,17 +24,37 @@ const emit = defineEmits(['toggle-sidebar', 'toggle-theme', 'open-shortcuts']);
       color: 'var(--text-primary)',
     }"
   >
-    <div class="flex items-center gap-2.5 min-w-0">
-      <FolderKanban
-        :size="20"
-        class="shrink-0"
-        style="color: var(--accent);"
+    <h1 class="flex items-center gap-2.5 m-0 min-w-0">
+      <img
+        src="/brand/sudu-ai-logo.svg"
+        alt="SuDu AI"
+        width="105"
+        height="25"
+        class="brand-wordmark hidden sm:block h-[25px] w-auto object-contain shrink-0"
+      />
+      <span
+        class="hidden sm:block h-4 w-px shrink-0"
+        style="background-color: var(--border-subtle);"
         aria-hidden="true"
       />
-      <h1 class="text-[15px] font-semibold leading-tight truncate m-0">
-        SUDU File Manager
-      </h1>
-    </div>
+      <span
+        class="hidden sm:inline text-[13.5px] font-medium truncate"
+        style="color: var(--text-tertiary);"
+      >
+        File Manager
+      </span>
+
+      <img
+        src="/brand/sudu-ai-logo-mobile.svg"
+        alt="SuDu AI"
+        width="41"
+        height="28"
+        class="sm:hidden h-[28px] w-auto object-contain shrink-0"
+      />
+      <span class="sm:hidden text-[15px] font-semibold leading-tight truncate">
+        File Manager
+      </span>
+    </h1>
 
     <div class="flex items-center gap-1.5 shrink-0">
       <div class="hidden lg:flex items-center gap-0.5 shrink-0">

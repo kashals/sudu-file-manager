@@ -62,7 +62,7 @@ useDialogFocus({
     <Transition name="modal-fade">
       <div
         v-if="isOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
+        class="fixed inset-0 z-[55] flex items-center justify-center p-4"
         style="background-color: var(--backdrop);"
         @click.self="handleClose"
       >
@@ -75,7 +75,7 @@ useDialogFocus({
             tabindex="-1"
             :aria-labelledby="titleId"
             :aria-describedby="describedById || undefined"
-            class="w-full overflow-hidden"
+            class="w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden"
             :class="sizeClass"
             style="
               background-color: var(--surface);
@@ -84,7 +84,7 @@ useDialogFocus({
               color: var(--text-primary);
             "
           >
-            <div class="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+            <div class="flex items-center justify-between gap-3 px-5 pt-4 pb-3 shrink-0">
               <div class="flex items-center gap-2 min-w-0">
                 <slot name="icon" />
                 <h2 :id="titleId" class="text-[15px] font-semibold leading-snug m-0 truncate">
@@ -104,13 +104,13 @@ useDialogFocus({
               </button>
             </div>
 
-            <div class="px-5 pb-5">
+            <div class="px-5 pb-5 overflow-y-auto flex-1 min-h-0">
               <slot />
             </div>
 
             <div
               v-if="$slots.footer"
-              class="px-5 py-3.5 border-t flex items-center justify-end gap-2"
+              class="px-5 py-3.5 border-t flex items-center justify-end gap-2 shrink-0"
               style="border-color: var(--border-subtle);"
             >
               <slot name="footer" />

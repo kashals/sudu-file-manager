@@ -151,8 +151,10 @@ export function updateFolder(folderId, payload) {
   return performRequest(apiClient.put(`/folders/${encodeURIComponent(folderId)}`, payload));
 }
 
-export async function deleteFolder(folderId) {
-  await performRequest(apiClient.delete(`/folders/${encodeURIComponent(folderId)}`));
+export async function deleteFolder(folderId, noteAction = 'unassign') {
+  const options =
+    noteAction && noteAction !== 'unassign' ? { params: { noteAction } } : undefined;
+  await performRequest(apiClient.delete(`/folders/${encodeURIComponent(folderId)}`, options));
 }
 
 export function cleanQueryParams(params = {}) {
@@ -171,6 +173,14 @@ export function cleanQueryParams(params = {}) {
 
 export function fetchNotes(params = {}) {
   return performRequest(apiClient.get('/notes', { params: cleanQueryParams(params) }));
+}
+
+export function createNote(payload) {
+  return performRequest(apiClient.post('/notes', payload));
+}
+
+export function updateNote(noteId, payload) {
+  return performRequest(apiClient.put(`/notes/${encodeURIComponent(noteId)}`, payload));
 }
 
 export function setNotePinned(noteId, pinned) {

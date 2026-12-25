@@ -1,18 +1,25 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { Plus } from 'lucide-vue-next';
 import AppShell from './components/layout/AppShell.vue';
 import FolderSidebar from './components/folders/FolderSidebar.vue';
 import FolderModal from './components/folders/FolderModal.vue';
 import NoteToolbar from './components/notes/NoteToolbar.vue';
 import BatchActionBar from './components/notes/BatchActionBar.vue';
 import NoteList from './components/notes/NoteList.vue';
+import NoteEditorOverlay from './components/notes/NoteEditorOverlay.vue';
+import NoteActionSheet from './components/notes/NoteActionSheet.vue';
 import ConfirmModal from './components/ui/ConfirmModal.vue';
+import PaginationBar from './components/ui/PaginationBar.vue';
 import ShortcutsModal from './components/ui/ShortcutsModal.vue';
 import ToastStack from './components/ui/ToastStack.vue';
 import { SYSTEM_VIEWS } from './constants/folders.js';
+import { NOTES_PER_PAGE } from './constants/notes.js';
+import { clearNoteDraft } from './composables/useAutoSave.js';
 import { useFolders } from './composables/useFolders.js';
 import { useNotes } from './composables/useNotes.js';
 import { useNoteFilters } from './composables/useNoteFilters.js';
+import { usePagination } from './composables/usePagination.js';
 import { useTheme } from './composables/useTheme.js';
 import { useToast } from './composables/useToast.js';
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts.js';
@@ -38,6 +45,8 @@ const {
   error: notesError,
   isMutating: isNoteMutating,
   loadNotes,
+  addNote,
+  editNote,
   togglePin,
   toggleArchive,
   moveNote,
@@ -54,7 +63,16 @@ const activeFolderId = ref(null);
 const isFolderModalOpen = ref(false);
 const editingFolder = ref(null);
 const folderModalError = ref(null);
+const isNoteModalOpen = ref(false);
+const editingNote = ref(null);
+const noteModalError = ref(null);
+const isSavingNote = ref(false);
+const isConfirmingDiscard = ref(false);
+const didAutoSaveNote = ref(false);
+const lastAutoCreatedFolderId = ref(null);
+const actionSheetNote = ref(null);
 const deletingFolder = ref(null);
+const folderDeleteNoteAction = ref('unassign');
 const deletingNote = ref(null);
 const isConfirmingBatchDelete = ref(false);
 const selectedNoteIds = ref([]);
@@ -81,6 +99,25 @@ const {
     refreshNotes(false, Boolean(queryChanged));
   },
 });
+
+const {
+  currentPage,
+  totalItems: totalFilteredNotes,
+  totalPages,
+  paginatedItems,
+  rangeStart,
+  rangeEnd,
+  pageTokens,
+  goToPage,
+  resetPage,
+} = usePagination(filteredNotes, { pageSize: NOTES_PER_PAGE });
+
+function handlePageChange(nextPage) {
+  goToPage(nextPage);
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
 
 const activeFolder = computed(() => {
   if (activeView.value !== SYSTEM_VIEWS.FOLDER || !activeFolderId.value) {
@@ -113,11 +150,58 @@ function extractErrorMessage(err, fallback) {
 }
 
 const confirmDialogState = computed(() => {
+  if (isConfirmingDiscard.value) {
+    return {
+      isOpen: true,
+      title: 'Discard unsaved changes',
+      message: 'You have unsaved changes in this note. Discard them?',
+      options: [],
+      confirmLabel: 'Discard',
+      isSubmitting: false,
+    };
+  }
   if (deletingFolder.value) {
+    const noteCount = Number(deletingFolder.value.noteCount) || 0;
+    if (noteCount > 0) {
+      const countLabel = formatNoteCount(noteCount);
+      const confirmLabel =
+        folderDeleteNoteAction.value === 'delete'
+          ? `Delete folder & ${countLabel}`
+          : folderDeleteNoteAction.value === 'archive'
+            ? 'Archive notes & delete'
+            : 'Move & delete';
+      return {
+        isOpen: true,
+        title: 'Delete folder',
+        message: `Delete "${deletingFolder.value.name}"? Choose what happens to ${countLabel} inside:`,
+        options: [
+          {
+            value: 'unassign',
+            label: 'Move notes to Unassigned',
+            description: 'Keep all notes outside this folder',
+          },
+          {
+            value: 'archive',
+            label: `Archive ${countLabel}`,
+            description: 'Move notes straight to Archived in one step',
+          },
+          {
+            value: 'delete',
+            label: `Delete ${countLabel} permanently`,
+            description: 'Remove the folder and all notes inside forever',
+            danger: true,
+          },
+        ],
+        confirmLabel,
+        isSubmitting: isFolderMutating.value,
+      };
+    }
     return {
       isOpen: true,
       title: 'Delete folder',
-      message: `Delete "${deletingFolder.value.name}"? Notes inside will move to Unassigned.`,
+      message: `Delete empty folder "${deletingFolder.value.name}"?`,
+      options: [],
+      confirmLabel: 'Delete',
       isSubmitting: isFolderMutating.value,
     };
   }
@@ -126,6 +210,8 @@ const confirmDialogState = computed(() => {
       isOpen: true,
       title: 'Delete note',
       message: `Delete "${deletingNote.value.title}"? This action cannot be undone.`,
+      options: [],
+      confirmLabel: 'Delete',
       isSubmitting: isNoteMutating.value,
     };
   }
@@ -135,10 +221,19 @@ const confirmDialogState = computed(() => {
       isOpen: true,
       title: `Delete ${label}`,
       message: `Delete ${label}? This action cannot be undone.`,
+      options: [],
+      confirmLabel: 'Delete',
       isSubmitting: isNoteMutating.value,
     };
   }
-  return { isOpen: false, title: '', message: '', isSubmitting: false };
+  return {
+    isOpen: false,
+    title: '',
+    message: '',
+    options: [],
+    confirmLabel: 'Confirm',
+    isSubmitting: false,
+  };
 });
 
 function buildNotesQuery() {
@@ -196,6 +291,21 @@ watch([activeView, activeFolderId], () => {
   selectedNoteIds.value = [];
   refreshNotes(true);
 });
+
+watch(
+  [
+    activeView,
+    activeFolderId,
+    debouncedQuery,
+    selectedCategories,
+    selectedTags,
+    selectedDateRange,
+    sortBy,
+  ],
+  () => {
+    resetPage();
+  }
+);
 
 watch(folders, (nextFolders) => {
   if (
@@ -259,8 +369,142 @@ async function handleSaveFolder(payload) {
   }
 }
 
+function openCreateNoteModal() {
+  isSidebarOpen.value = false;
+  actionSheetNote.value = null;
+  editingNote.value = null;
+  noteModalError.value = null;
+  isConfirmingDiscard.value = false;
+  didAutoSaveNote.value = false;
+  lastAutoCreatedFolderId.value = null;
+  isNoteModalOpen.value = true;
+}
+
+function openEditNoteModal(note) {
+  isSidebarOpen.value = false;
+  actionSheetNote.value = null;
+  editingNote.value = note;
+  noteModalError.value = null;
+  isConfirmingDiscard.value = false;
+  didAutoSaveNote.value = false;
+  lastAutoCreatedFolderId.value = null;
+  isNoteModalOpen.value = true;
+}
+
+async function syncWorkspaceAfterCreate(createdFolderId) {
+  const targetFolderId = createdFolderId || null;
+  const leavingEmptyFolderMismatch =
+    activeView.value === SYSTEM_VIEWS.FOLDER && targetFolderId !== activeFolderId.value;
+  const leavingUnassignedMismatch =
+    activeView.value === SYSTEM_VIEWS.UNASSIGNED && Boolean(targetFolderId);
+  if (isArchivedView.value || leavingEmptyFolderMismatch || leavingUnassignedMismatch) {
+    activeView.value = targetFolderId ? SYSTEM_VIEWS.FOLDER : SYSTEM_VIEWS.ALL;
+    activeFolderId.value = targetFolderId;
+    await loadFolders();
+    return;
+  }
+  await refreshWorkspaceData();
+}
+
+async function closeNoteModal() {
+  if (isSavingNote.value) {
+    return;
+  }
+  const shouldRefresh = didAutoSaveNote.value;
+  const autoCreatedFolder = lastAutoCreatedFolderId.value;
+  isNoteModalOpen.value = false;
+  isConfirmingDiscard.value = false;
+  editingNote.value = null;
+  noteModalError.value = null;
+  didAutoSaveNote.value = false;
+  lastAutoCreatedFolderId.value = null;
+  if (shouldRefresh) {
+    if (autoCreatedFolder !== null) {
+      await syncWorkspaceAfterCreate(autoCreatedFolder);
+    } else {
+      await refreshWorkspaceData();
+    }
+  }
+}
+
+async function confirmDiscardEditor() {
+  isConfirmingDiscard.value = false;
+  if (!editingNote.value) {
+    clearNoteDraft();
+  }
+  await closeNoteModal();
+}
+
+async function handleCloseSavedNote() {
+  if (isSavingNote.value) {
+    return;
+  }
+  await closeNoteModal();
+  showToast('Note saved', { variant: 'success' });
+}
+
+async function handleAutoSaveNote(noteId, payload) {
+  const existingNote = notes.value.find((note) => note.id === noteId);
+  const previousFolderId = existingNote?.folderId || null;
+  const nextFolderId = payload.folderId || null;
+  const updated = await editNote(noteId, payload);
+  didAutoSaveNote.value = true;
+  if (lastAutoCreatedFolderId.value !== null) {
+    lastAutoCreatedFolderId.value = nextFolderId || '';
+  }
+  noteModalError.value = null;
+  if (previousFolderId !== nextFolderId) {
+    await loadFolders();
+  }
+  return updated;
+}
+
+async function handleAutoCreateNote(payload) {
+  const created = await addNote(payload);
+  didAutoSaveNote.value = true;
+  lastAutoCreatedFolderId.value = created?.folderId || '';
+  noteModalError.value = null;
+  await loadFolders();
+  return created;
+}
+
+async function handleSaveNote({ mode, noteId, payload }) {
+  noteModalError.value = null;
+  isSavingNote.value = true;
+  try {
+    if (mode === 'edit' && noteId) {
+      const autoCreatedFolder = lastAutoCreatedFolderId.value;
+      await editNote(noteId, payload);
+      didAutoSaveNote.value = false;
+      lastAutoCreatedFolderId.value = null;
+      isNoteModalOpen.value = false;
+      editingNote.value = null;
+      if (autoCreatedFolder !== null) {
+        await syncWorkspaceAfterCreate(payload.folderId || null);
+      } else {
+        await refreshWorkspaceData();
+      }
+      showToast('Note saved', { variant: 'success' });
+      return;
+    }
+    const created = await addNote(payload);
+    clearNoteDraft();
+    didAutoSaveNote.value = false;
+    lastAutoCreatedFolderId.value = null;
+    isNoteModalOpen.value = false;
+    editingNote.value = null;
+    await syncWorkspaceAfterCreate(created?.folderId || null);
+    showToast('Note created', { variant: 'success' });
+  } catch (err) {
+    noteModalError.value = extractErrorMessage(err, 'Unable to save note.');
+  } finally {
+    isSavingNote.value = false;
+  }
+}
+
 function requestDeleteFolder(folder) {
   isSidebarOpen.value = false;
+  folderDeleteNoteAction.value = 'unassign';
   deletingFolder.value = folder;
 }
 
@@ -272,12 +516,17 @@ function closeConfirmModal() {
   if (confirmDialogState.value.isSubmitting) {
     return;
   }
+  isConfirmingDiscard.value = false;
   deletingFolder.value = null;
+  folderDeleteNoteAction.value = 'unassign';
   deletingNote.value = null;
   isConfirmingBatchDelete.value = false;
 }
 
-function handleConfirmDelete() {
+function handleConfirmAction() {
+  if (isConfirmingDiscard.value) {
+    return confirmDiscardEditor();
+  }
   if (deletingFolder.value) {
     return executeDeleteFolder(deletingFolder.value);
   }
@@ -292,18 +541,28 @@ function handleConfirmDelete() {
 
 async function executeDeleteFolder(target) {
   const wasActive = activeView.value === SYSTEM_VIEWS.FOLDER && activeFolderId.value === target.id;
+  const noteAction = Number(target.noteCount) > 0 ? folderDeleteNoteAction.value : 'unassign';
   try {
-    await removeFolder(target.id);
+    await removeFolder(target.id, noteAction);
     deletingFolder.value = null;
+    folderDeleteNoteAction.value = 'unassign';
+    selectedNoteIds.value = [];
     if (wasActive) {
       activeView.value = SYSTEM_VIEWS.ALL;
       activeFolderId.value = null;
     } else {
       await refreshNotes();
     }
-    showToast('Folder deleted', { variant: 'success' });
+    const toastMessage =
+      noteAction === 'delete'
+        ? 'Folder and notes deleted'
+        : noteAction === 'archive'
+          ? 'Folder deleted and notes archived'
+          : 'Folder deleted';
+    showToast(toastMessage, { variant: 'success' });
   } catch (err) {
     deletingFolder.value = null;
+    folderDeleteNoteAction.value = 'unassign';
     showToast(extractErrorMessage(err, 'Unable to delete folder.'), { variant: 'error' });
   }
 }
@@ -404,10 +663,7 @@ async function handleToggleArchive(note) {
   });
 }
 
-async function handleDropNote({ folderId, noteId }) {
-  if (!notes.value.some((note) => note.id === noteId)) {
-    return;
-  }
+async function moveSingleNote(noteId, folderId) {
   await withPendingNote(noteId, async () => {
     try {
       await moveNote(noteId, folderId);
@@ -417,6 +673,115 @@ async function handleDropNote({ folderId, noteId }) {
       showToast(extractErrorMessage(err, 'Unable to move note.'), { variant: 'error' });
     }
   });
+}
+
+function resolveFolderLabel(folderId) {
+  if (!folderId) {
+    return 'Unassigned';
+  }
+  return folders.value.find((folder) => folder.id === folderId)?.name || 'folder';
+}
+
+async function moveBatchIds(ids, folderId) {
+  if (ids.length === 0) {
+    return;
+  }
+  try {
+    const response = await moveBatch(ids, folderId);
+    selectedNoteIds.value = [];
+    await refreshWorkspaceData();
+    showToast(`Moved ${formatNoteCount(response.affectedCount)} to ${resolveFolderLabel(folderId)}`, {
+      variant: 'success',
+    });
+  } catch (err) {
+    if (ids.length > 100) {
+      selectedNoteIds.value = [];
+      await refreshWorkspaceData();
+    }
+    showToast(extractErrorMessage(err, 'Unable to move selected notes.'), { variant: 'error' });
+  }
+}
+
+async function handleDropNotes({ folderId, noteIds }) {
+  const targetFolderId = folderId || null;
+  const movableIds = noteIds.filter((id) => {
+    const match = notes.value.find((note) => note.id === id);
+    return match && (match.folderId || null) !== targetFolderId;
+  });
+  if (movableIds.length === 0) {
+    return;
+  }
+  if (movableIds.length === 1) {
+    selectedNoteIds.value = selectedNoteIds.value.filter((id) => id !== movableIds[0]);
+    await moveSingleNote(movableIds[0], targetFolderId);
+    return;
+  }
+  await moveBatchIds(movableIds, targetFolderId);
+}
+
+async function handleDropArchive({ noteIds }) {
+  if (isArchivedView.value) {
+    return;
+  }
+  const validNotes = noteIds
+    .map((id) => notes.value.find((note) => note.id === id))
+    .filter(Boolean);
+  if (validNotes.length === 0) {
+    return;
+  }
+  if (validNotes.length === 1) {
+    selectedNoteIds.value = selectedNoteIds.value.filter((id) => id !== validNotes[0].id);
+    await handleToggleArchive(validNotes[0]);
+    return;
+  }
+  await archiveNoteIds(validNotes.map((note) => note.id));
+}
+
+function openNoteActionSheet(note) {
+  if (actionSheetNote.value?.id === note.id) {
+    return;
+  }
+  actionSheetNote.value = note;
+}
+
+function closeNoteActionSheet() {
+  if (!isNoteMutating.value) {
+    actionSheetNote.value = null;
+  }
+}
+
+function handleActionSheetOpen(note) {
+  actionSheetNote.value = null;
+  openEditNoteModal(note);
+}
+
+function handleActionSheetTogglePin(note) {
+  actionSheetNote.value = null;
+  handleTogglePin(note);
+}
+
+async function handleActionSheetMoveFolder(folderId) {
+  const target = actionSheetNote.value;
+  if (!target) {
+    return;
+  }
+  actionSheetNote.value = null;
+  await moveSingleNote(target.id, folderId);
+}
+
+function handleActionSheetToggleSelect(noteId) {
+  actionSheetNote.value = null;
+  handleToggleSelectNote(noteId);
+}
+
+function handleActionSheetToggleArchive(note) {
+  actionSheetNote.value = null;
+  handleToggleArchive(note);
+}
+
+function handleActionSheetDelete(note) {
+  actionSheetNote.value = null;
+  requestDeleteNote(note);
 }
 
 function handleToggleSelectNote(noteId) {
@@ -435,23 +800,8 @@ function handleToggleSelectAll() {
   }
 }
 
-async function handleBatchMove(folderId) {
-  const ids = [...selectedNoteIds.value];
-  if (ids.length === 0) {
-    return;
-  }
-  try {
-    const response = await moveBatch(ids, folderId);
-    selectedNoteIds.value = [];
-    await refreshWorkspaceData();
-    showToast(`Moved ${formatNoteCount(response.affectedCount)}`, { variant: 'success' });
-  } catch (err) {
-    if (ids.length > 100) {
-      selectedNoteIds.value = [];
-      await refreshWorkspaceData();
-    }
-    showToast(extractErrorMessage(err, 'Unable to move selected notes.'), { variant: 'error' });
-  }
+function handleBatchMove(folderId) {
+  return moveBatchIds([...selectedNoteIds.value], folderId);
 }
 
 async function restoreArchivedBatch(ids, pinnedIds) {
@@ -479,8 +829,7 @@ async function restoreArchivedBatch(ids, pinnedIds) {
   }
 }
 
-async function handleBatchArchive() {
-  const ids = [...selectedNoteIds.value];
+async function archiveNoteIds(ids) {
   if (ids.length === 0) {
     return;
   }
@@ -511,8 +860,33 @@ async function handleBatchArchive() {
   }
 }
 
+function handleBatchArchive() {
+  return archiveNoteIds([...selectedNoteIds.value]);
+}
+
+const showMobileFab = computed(
+  () =>
+    !isNoteModalOpen.value
+    && !isSidebarOpen.value
+    && !actionSheetNote.value
+    && !isFolderModalOpen.value
+    && !isShortcutsOpen.value
+    && !confirmDialogState.value.isOpen
+    && selectedNoteIds.value.length === 0
+);
+
+function hasOpenModal() {
+  return (
+    confirmDialogState.value.isOpen
+    || isFolderModalOpen.value
+    || isNoteModalOpen.value
+    || Boolean(actionSheetNote.value)
+    || isShortcutsOpen.value
+  );
+}
+
 async function handleFocusSearch() {
-  if (confirmDialogState.value.isOpen || isFolderModalOpen.value || isShortcutsOpen.value) {
+  if (hasOpenModal()) {
     return;
   }
   if (isSidebarOpen.value) {
@@ -539,7 +913,7 @@ function handleEscape() {
     isSidebarOpen.value = false;
     return true;
   }
-  if (selectedNoteIds.value.length > 0) {
+  if (selectedNoteIds.value.length > 0 && !isNoteModalOpen.value && !actionSheetNote.value) {
     selectedNoteIds.value = [];
     return true;
   }
@@ -550,8 +924,13 @@ useKeyboardShortcuts({
   onEscape: handleEscape,
   onToggleTheme: handleToggleTheme,
   onFocusSearch: handleFocusSearch,
+  onNewNote: () => {
+    if (!hasOpenModal()) {
+      openCreateNoteModal();
+    }
+  },
   onToggleShortcuts: () => {
-    if (isFolderModalOpen.value || confirmDialogState.value.isOpen) {
+    if (confirmDialogState.value.isOpen || isFolderModalOpen.value || isNoteModalOpen.value || actionSheetNote.value) {
       return;
     }
     isShortcutsOpen.value = !isShortcutsOpen.value;
@@ -584,12 +963,13 @@ onMounted(() => {
         @edit-folder="openEditFolderModal"
         @delete-folder="requestDeleteFolder"
         @retry="loadFolders"
-        @drop-note="handleDropNote"
+        @drop-notes="handleDropNotes"
+        @drop-archive="handleDropArchive"
       />
     </template>
 
-    <div class="max-w-5xl mx-auto space-y-5">
-      <div class="pb-4 border-b flex items-baseline justify-between gap-3" style="border-color: var(--border-subtle);">
+    <div class="max-w-5xl mx-auto space-y-5 pb-24 lg:pb-20">
+      <div class="pb-4 border-b flex items-center justify-between gap-3" style="border-color: var(--border-subtle);">
         <div class="flex items-center gap-2.5 min-w-0">
           <span
             v-if="activeFolder"
@@ -598,15 +978,29 @@ onMounted(() => {
             aria-hidden="true"
           />
           <h2 class="text-xl font-semibold m-0 truncate">{{ sectionLabel }}</h2>
+          <span
+            v-if="hasNotesLoaded || filteredNotes.length > 0"
+            class="text-sm tabular-nums shrink-0"
+            style="color: var(--text-tertiary);"
+          >
+            {{ formatNoteCount(filteredNotes.length) }}
+          </span>
         </div>
 
-        <span
-          v-if="hasNotesLoaded || filteredNotes.length > 0"
-          class="text-sm tabular-nums shrink-0"
-          style="color: var(--text-tertiary);"
+        <button
+          type="button"
+          class="btn-tactile hidden lg:flex min-h-[34px] px-3.5 text-sm font-medium items-center justify-center gap-1.5 shrink-0"
+          style="
+            background-color: var(--accent);
+            color: var(--accent-on);
+            border-radius: var(--radius-control);
+          "
+          title="New note (Alt+N)"
+          @click="openCreateNoteModal"
         >
-          {{ formatNoteCount(filteredNotes.length) }}
-        </span>
+          <Plus :size="15" aria-hidden="true" />
+          <span>New note</span>
+        </button>
       </div>
 
       <NoteToolbar
@@ -622,22 +1016,8 @@ onMounted(() => {
         @update:view-mode="setViewMode"
       />
 
-      <BatchActionBar
-        v-if="selectedNoteIds.length > 0"
-        :selected-count="selectedNoteIds.length"
-        :total-count="filteredNotes.length"
-        :folders="folders"
-        :is-archived-view="isArchivedView"
-        :is-mutating="isNoteMutating"
-        @toggle-select-all="handleToggleSelectAll"
-        @move-folder="handleBatchMove"
-        @archive-selected="handleBatchArchive"
-        @delete-selected="isConfirmingBatchDelete = true"
-        @clear-selection="selectedNoteIds = []"
-      />
-
       <NoteList
-        :notes="filteredNotes"
+        :notes="paginatedItems"
         :folders="folders"
         :view-mode="viewMode"
         :selected-ids="selectedNoteIds"
@@ -650,6 +1030,8 @@ onMounted(() => {
         :selected-tags="selectedTags"
         :selected-date-range="selectedDateRange"
         :is-archived-view="isArchivedView"
+        @open-note="openEditNoteModal"
+        @open-actions="openNoteActionSheet"
         @toggle-select="handleToggleSelectNote"
         @toggle-pin="handleTogglePin"
         @toggle-archive="handleToggleArchive"
@@ -658,8 +1040,59 @@ onMounted(() => {
         @clear-filters="clearOnlyFilters"
         @retry="refreshNotes"
       />
+
+      <PaginationBar
+        :current-page="currentPage"
+        :total-pages="totalPages"
+        :total-items="totalFilteredNotes"
+        :range-start="rangeStart"
+        :range-end="rangeEnd"
+        :page-tokens="pageTokens"
+        @update:page="handlePageChange"
+      />
     </div>
   </AppShell>
+
+  <Teleport to="body">
+    <div
+      class="fixed bottom-4 sm:bottom-5 inset-x-0 lg:pl-[260px] px-3 flex justify-center z-40 pointer-events-none"
+    >
+      <Transition name="batch-bar-slide">
+        <BatchActionBar
+          v-if="selectedNoteIds.length > 0 && !isNoteModalOpen && !isSidebarOpen"
+          class="pointer-events-auto"
+          :selected-count="selectedNoteIds.length"
+          :total-count="filteredNotes.length"
+          :folders="folders"
+          :is-archived-view="isArchivedView"
+          :is-mutating="isNoteMutating"
+          @toggle-select-all="handleToggleSelectAll"
+          @move-folder="handleBatchMove"
+          @archive-selected="handleBatchArchive"
+          @delete-selected="isConfirmingBatchDelete = true"
+          @clear-selection="selectedNoteIds = []"
+        />
+      </Transition>
+    </div>
+
+    <Transition name="toast-slide">
+      <button
+        v-if="showMobileFab"
+        type="button"
+        class="btn-tactile lg:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full flex items-center justify-center"
+        style="
+          background-color: var(--accent);
+          color: var(--accent-on);
+          box-shadow: var(--shadow-modal);
+        "
+        aria-label="New note"
+        title="New note"
+        @click="openCreateNoteModal"
+      >
+        <Plus :size="24" :stroke-width="2.25" aria-hidden="true" />
+      </button>
+    </Transition>
+  </Teleport>
 
   <FolderModal
     :is-open="isFolderModalOpen"
@@ -671,13 +1104,48 @@ onMounted(() => {
     @close="closeFolderModal"
   />
 
+  <NoteEditorOverlay
+    :is-open="isNoteModalOpen"
+    :note="editingNote"
+    :folders="folders"
+    :default-folder-id="activeView === SYSTEM_VIEWS.FOLDER ? activeFolderId : null"
+    :is-submitting="isSavingNote"
+    :server-error="noteModalError"
+    :on-auto-save="handleAutoSaveNote"
+    :on-auto-create="handleAutoCreateNote"
+    @submit="handleSaveNote"
+    @close-saved="handleCloseSavedNote"
+    @clear-error="noteModalError = null"
+    @request-discard="isConfirmingDiscard = true"
+    @open-shortcuts="isShortcutsOpen = true"
+    @close="closeNoteModal"
+  />
+
+  <NoteActionSheet
+    :is-open="Boolean(actionSheetNote)"
+    :note="actionSheetNote"
+    :folders="folders"
+    :is-selected="actionSheetNote ? selectedNoteIds.includes(actionSheetNote.id) : false"
+    :is-archived-view="isArchivedView"
+    :is-mutating="isNoteMutating"
+    @close="closeNoteActionSheet"
+    @open="handleActionSheetOpen"
+    @toggle-pin="handleActionSheetTogglePin"
+    @move-folder="handleActionSheetMoveFolder"
+    @toggle-select="handleActionSheetToggleSelect"
+    @toggle-archive="handleActionSheetToggleArchive"
+    @delete="handleActionSheetDelete"
+  />
+
   <ConfirmModal
+    v-model:selected-option="folderDeleteNoteAction"
     :is-open="confirmDialogState.isOpen"
     :title="confirmDialogState.title"
     :message="confirmDialogState.message"
-    confirm-label="Delete"
+    :options="confirmDialogState.options"
+    :confirm-label="confirmDialogState.confirmLabel"
     :is-submitting="confirmDialogState.isSubmitting"
-    @confirm="handleConfirmDelete"
+    @confirm="handleConfirmAction"
     @cancel="closeConfirmModal"
   />
 

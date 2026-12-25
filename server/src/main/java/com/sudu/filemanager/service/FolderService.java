@@ -99,11 +99,36 @@ public class FolderService {
 
     @Transactional
     public void deleteFolder(String deviceId, String folderId) {
+        deleteFolder(deviceId, folderId, "unassign");
+    }
+
+    @Transactional
+    public void deleteFolder(String deviceId, String folderId, String rawNoteAction) {
+        String noteAction = normalizeDeleteAction(rawNoteAction);
+
         folderRepository.findByIdAndDeviceId(folderId, deviceId)
             .orElseThrow(() -> new ResourceNotFoundException("Folder not found"));
 
-        folderRepository.unassignNotesFromFolder(folderId, deviceId, Instant.now());
+        Instant now = Instant.now();
+        folderRepository.clearArchivedNotesFolder(folderId, deviceId);
+        switch (noteAction) {
+            case "unassign" -> folderRepository.unassignActiveNotesFromFolder(folderId, deviceId, now);
+            case "archive" -> folderRepository.archiveActiveNotesInFolder(folderId, deviceId, now);
+            case "delete" -> folderRepository.deleteActiveNotesInFolder(folderId, deviceId);
+            default -> throw new BadRequestException("Unsupported folder delete action");
+        }
         folderRepository.deleteByIdAndDeviceId(folderId, deviceId);
+    }
+
+    private String normalizeDeleteAction(String rawNoteAction) {
+        if (rawNoteAction == null || rawNoteAction.isBlank()) {
+            return "unassign";
+        }
+        String normalized = rawNoteAction.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.equals("unassign") && !normalized.equals("archive") && !normalized.equals("delete")) {
+            throw new BadRequestException("Unsupported folder delete action");
+        }
+        return normalized;
     }
 
     private String normalizeName(String rawName) {

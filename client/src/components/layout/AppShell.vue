@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted } from 'vue';
 import { Keyboard, Moon, Sun } from 'lucide-vue-next';
 import AppHeader from './AppHeader.vue';
+import MobileFullScreenMenu from './MobileFullScreenMenu.vue';
 import { useBodyScrollLock } from '../../composables/useDialogFocus.js';
 
 const props = defineProps({
@@ -71,50 +72,42 @@ onUnmounted(() => {
         <slot name="sidebar" />
       </aside>
 
-      <Teleport to="body">
-        <Transition name="mobile-menu">
-          <div
-            v-if="isSidebarOpen"
-            id="mobile-navigation-panel"
-            class="lg:hidden fixed inset-0 pt-[60px] z-40 flex flex-col"
-            style="background-color: var(--canvas); color: var(--text-primary);"
-            role="region"
-            aria-label="Workspace navigation"
+      <MobileFullScreenMenu
+        :is-open="isSidebarOpen"
+        top-offset="60px"
+        z-index-class="z-40"
+        panel-id="mobile-navigation-panel"
+        aria-label="Workspace navigation"
+      >
+        <nav class="flex flex-col gap-6" aria-label="Mobile workspace navigation">
+          <slot name="sidebar" />
+        </nav>
+
+        <template #footer>
+          <button
+            type="button"
+            class="btn-tactile ghost-control min-w-[44px] min-h-[44px] flex items-center justify-center"
+            style="border-radius: var(--radius-control);"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            @click="handleOpenShortcutsFromMenu"
           >
-            <nav
-              class="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-6"
-              aria-label="Mobile workspace navigation"
-            >
-              <slot name="sidebar" />
-            </nav>
+            <Keyboard :size="18" aria-hidden="true" />
+          </button>
 
-            <div class="shrink-0 px-4 pb-4 pt-2 flex items-center justify-end gap-1">
-              <button
-                type="button"
-                class="btn-tactile ghost-control min-w-[44px] min-h-[44px] flex items-center justify-center"
-                style="border-radius: var(--radius-control);"
-                aria-label="Keyboard shortcuts"
-                title="Keyboard shortcuts (?)"
-                @click="handleOpenShortcutsFromMenu"
-              >
-                <Keyboard :size="18" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                class="btn-tactile ghost-control min-w-[44px] min-h-[44px] flex items-center justify-center"
-                style="border-radius: var(--radius-control);"
-                :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
-                title="Toggle theme (Alt+T)"
-                @click="emit('toggle-theme')"
-              >
-                <Sun v-if="isDark" :size="18" aria-hidden="true" />
-                <Moon v-else :size="18" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </Transition>
-      </Teleport>
+          <button
+            type="button"
+            class="btn-tactile ghost-control min-w-[44px] min-h-[44px] flex items-center justify-center"
+            style="border-radius: var(--radius-control);"
+            :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+            title="Toggle theme (Alt+T)"
+            @click="emit('toggle-theme')"
+          >
+            <Sun v-if="isDark" :size="18" aria-hidden="true" />
+            <Moon v-else :size="18" aria-hidden="true" />
+          </button>
+        </template>
+      </MobileFullScreenMenu>
 
       <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8" :inert="isSidebarOpen">
         <slot />

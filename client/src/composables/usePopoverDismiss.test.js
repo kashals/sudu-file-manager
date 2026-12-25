@@ -4,17 +4,17 @@ import { usePopoverDismiss } from './usePopoverDismiss.js';
 
 function createFakeDocument() {
   const listeners = new Map();
-  let hasOpenDialog = false;
+  let openDialogs = [];
 
   return {
-    setHasDialog(val) {
-      hasOpenDialog = val;
+    setOpenDialogs(dialogs) {
+      openDialogs = dialogs;
     },
-    querySelector(selector) {
-      if (selector === '[role="dialog"]' && hasOpenDialog) {
-        return {};
+    querySelectorAll(selector) {
+      if (selector === '[role="dialog"]') {
+        return openDialogs;
       }
-      return null;
+      return [];
     },
     addEventListener(type, handler) {
       if (!listeners.has(type)) {
@@ -86,9 +86,15 @@ describe('usePopoverDismiss', () => {
     scope.stop();
   });
 
-  it('closes on Escape and restores focus unless a modal dialog is open', async () => {
+  it('closes on Escape when outside dialogs or hosted inside the topmost dialog only', async () => {
+    const dialogA = { id: 'dialogA' };
+    const dialogB = { id: 'dialogB' };
+    let hostDialog = null;
     const isOpen = ref(true);
-    const containerRef = ref({ contains: () => false });
+    const containerRef = ref({
+      contains: () => false,
+      closest: (selector) => (selector === '[role="dialog"]' ? hostDialog : null),
+    });
     const triggerRef = ref({ focus: vi.fn() });
     const onClose = vi.fn(() => {
       isOpen.value = false;
@@ -97,14 +103,18 @@ describe('usePopoverDismiss', () => {
 
     scope.run(() => usePopoverDismiss({ isOpen, containerRef, triggerRef, onClose }));
 
-    fakeDoc.setHasDialog(true);
+    fakeDoc.setOpenDialogs([dialogA]);
     const stopPropagation = vi.fn();
-    fakeDoc.dispatch('keydown', { key: 'Escape', stopPropagation });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(stopPropagation).not.toHaveBeenCalled();
-
-    fakeDoc.setHasDialog(false);
     const stopImmediatePropagation = vi.fn();
+    fakeDoc.dispatch('keydown', { key: 'Escape', stopPropagation, stopImmediatePropagation });
+    expect(onClose).not.toHaveBeenCalled();
+
+    hostDialog = dialogA;
+    fakeDoc.setOpenDialogs([dialogA, dialogB]);
+    fakeDoc.dispatch('keydown', { key: 'Escape', stopPropagation, stopImmediatePropagation });
+    expect(onClose).not.toHaveBeenCalled();
+
+    fakeDoc.setOpenDialogs([dialogA]);
     fakeDoc.dispatch('keydown', { key: 'Escape', stopPropagation, stopImmediatePropagation });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(stopPropagation).toHaveBeenCalledTimes(1);

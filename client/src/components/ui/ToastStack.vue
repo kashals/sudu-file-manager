@@ -18,7 +18,7 @@ function getToastAccent(variant) {
 <template>
   <Teleport to="body">
     <div
-      class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[60] flex flex-col items-start sm:items-end gap-2 pointer-events-none"
+      class="fixed bottom-[84px] lg:bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[60] flex flex-col items-start sm:items-end gap-2 pointer-events-none"
       aria-label="Notifications"
     >
       <TransitionGroup name="toast-slide">

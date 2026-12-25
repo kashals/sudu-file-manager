@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNoteStore } from './useNotes.js';
+import { createNoteStore, normalizeNoteTags, validateNoteInput } from './useNotes.js';
 
 function createDeferred() {
   let resolve;
@@ -14,6 +14,8 @@ function createDeferred() {
 function createMockApi(overrides = {}) {
   return {
     fetchNotes: vi.fn().mockResolvedValue([]),
+    createNote: vi.fn(),
+    updateNote: vi.fn(),
     setNotePinned: vi.fn(),
     setNoteArchived: vi.fn(),
     moveNoteToFolder: vi.fn(),
@@ -155,5 +157,104 @@ describe('createNoteStore', () => {
     expect(deleteRes).toEqual({ affectedCount: 1 });
     expect(store.notes.value).toHaveLength(24);
     expect(store.isMutating.value).toBe(false);
+  });
+
+  it('validates tags/inputs and executes addNote and editNote updates', async () => {
+    expect(normalizeNoteTags(['  API ', 'api', '', 'Vue'])).toEqual({
+      valid: true,
+      tags: ['API', 'Vue'],
+      error: null,
+    });
+    expect(normalizeNoteTags(['x'.repeat(25)])).toMatchObject({
+      valid: false,
+      error: 'Tag must not exceed 24 characters',
+    });
+    expect(normalizeNoteTags(['1', '2', '3', '4', '5', '6', '7', '8', '9'])).toMatchObject({
+      valid: false,
+      error: 'At most 8 tags are allowed',
+    });
+
+    expect(validateNoteInput({ title: '   ', content: '<p></p>' })).toMatchObject({
+      valid: false,
+      error: 'Add a title or write something in the note',
+    });
+    expect(validateNoteInput({ title: 'Idea', content: '<p></p>' })).toEqual({
+      valid: true,
+      payload: {
+        title: 'Idea',
+        content: '',
+        category: 'Personal',
+        tags: [],
+        pinned: false,
+        archived: false,
+        folderId: null,
+      },
+      error: null,
+    });
+    expect(
+      validateNoteInput({ title: '', content: `<p>${'w'.repeat(120)}</p><p>Body text</p>` })
+    ).toEqual({
+      valid: true,
+      payload: {
+        title: 'w'.repeat(60),
+        content: `<p>${'w'.repeat(120)}</p><p>Body text</p>`,
+        category: 'Personal',
+        tags: [],
+        pinned: false,
+        archived: false,
+        folderId: null,
+      },
+      error: null,
+    });
+    expect(
+      validateNoteInput({ title: 'm'.repeat(90), content: '<p>Ignored</p>' })
+    ).toMatchObject({
+      valid: true,
+      payload: {
+        title: 'm'.repeat(90),
+      },
+    });
+    expect(
+      validateNoteInput({
+        title: ' Release Notes ',
+        content: 'Body',
+        category: '',
+        tags: ['ops', 'OPS'],
+        pinned: true,
+        archived: true,
+        folderId: '  f1 ',
+      })
+    ).toEqual({
+      valid: true,
+      payload: {
+        title: 'Release Notes',
+        content: 'Body',
+        category: 'Personal',
+        tags: ['ops'],
+        pinned: false,
+        archived: true,
+        folderId: 'f1',
+      },
+      error: null,
+    });
+
+    const created = { id: 'n-new', title: 'Draft', content: 'v1', category: 'Work', tags: ['api'] };
+    const edited = { ...created, title: 'Final', content: 'v2' };
+    const api = createMockApi({
+      createNote: vi.fn().mockResolvedValue(created),
+      updateNote: vi.fn().mockResolvedValue(edited),
+    });
+    const store = createNoteStore(api);
+
+    expect(await store.addNote({ title: ' Draft ', content: 'v1', category: 'Work', tags: ['api'] })).toEqual(
+      created
+    );
+    expect(store.notes.value).toEqual([created]);
+    expect(store.hasLoaded.value).toBe(true);
+
+    expect(await store.editNote('n-new', { title: 'Final', content: 'v2', category: 'Work' })).toEqual(
+      edited
+    );
+    expect(store.notes.value).toEqual([edited]);
   });
 });

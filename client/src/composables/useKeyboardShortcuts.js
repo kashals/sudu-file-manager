@@ -28,8 +28,13 @@ export function dispatchShortcut(event, handlers = {}) {
     return Boolean(handlers.onEscape?.());
   }
   const lowerKey = event.key.toLowerCase();
-  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 't') {
-    return triggerPrevented(event, handlers.onToggleTheme);
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (lowerKey === 't') {
+      return triggerPrevented(event, handlers.onToggleTheme);
+    }
+    if (lowerKey === 'n') {
+      return triggerPrevented(event, handlers.onNewNote);
+    }
   }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && lowerKey === 'k') {
     return triggerPrevented(event, handlers.onFocusSearch);

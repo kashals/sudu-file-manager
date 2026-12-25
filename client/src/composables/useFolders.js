@@ -107,9 +107,9 @@ export function createFolderStore(api) {
     });
   }
 
-  function removeFolder(folderId) {
+  function removeFolder(folderId, noteAction = 'unassign') {
     return runMutation(async () => {
-      await api.deleteFolder(folderId);
+      await api.deleteFolder(folderId, noteAction);
       folders.value = folders.value.filter((folder) => folder.id !== folderId);
     });
   }

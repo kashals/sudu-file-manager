@@ -1,9 +1,26 @@
+export const DEFAULT_NOTE_CATEGORY = 'Personal';
+export const NOTE_TITLE_MAX_LENGTH = 200;
+export const AUTO_DERIVED_TITLE_MAX_LENGTH = 60;
+export const NOTE_CONTENT_MAX_LENGTH = 20000;
+export const NOTE_CATEGORY_MAX_LENGTH = 40;
+export const NOTE_MAX_TAGS = 8;
+export const NOTE_TAG_MAX_LENGTH = 24;
+export const NOTES_PER_PAGE = 12;
+
 export const NOTE_CATEGORIES = Object.freeze([
   'Personal',
   'Work',
   'Study',
   'Ideas',
   'Reference',
+]);
+
+export const PRESET_TAGS = Object.freeze([
+  { label: 'Important', token: 'important' },
+  { label: 'Urgent', token: 'urgent' },
+  { label: 'Review', token: 'review' },
+  { label: 'In Progress', token: 'progress' },
+  { label: 'Draft', token: 'draft' },
 ]);
 
 export const NOTE_SORT_OPTIONS = Object.freeze([

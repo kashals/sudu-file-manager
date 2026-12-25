@@ -1,5 +1,6 @@
 package com.sudu.filemanager.entity;
 
+import com.sudu.filemanager.util.HtmlPlainTextExtractor;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -29,6 +30,10 @@ public class Note {
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     @Column(name = "content", columnDefinition = "TEXT", nullable = false)
     private String content;
+
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(name = "content_text", columnDefinition = "TEXT")
+    private String contentText;
 
     @Column(name = "category", length = 40, nullable = false)
     private String category;
@@ -69,6 +74,7 @@ public class Note {
         this.folderId = folderId;
         this.title = title;
         this.content = content;
+        this.contentText = HtmlPlainTextExtractor.extract(content);
         this.category = category;
         this.tags = tags;
         this.pinned = pinned;
@@ -107,6 +113,15 @@ public class Note {
 
     public void setContent(String content) {
         this.content = content;
+        this.contentText = HtmlPlainTextExtractor.extract(content);
+    }
+
+    public String getContentText() {
+        return contentText;
+    }
+
+    public void setContentText(String contentText) {
+        this.contentText = contentText;
     }
 
     public String getCategory() {

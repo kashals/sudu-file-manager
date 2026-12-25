@@ -76,9 +76,10 @@ function handleMoveSelection(folderId, event) {
   <div
     role="region"
     aria-label="Batch actions"
-    class="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
+    class="w-full sm:w-auto max-w-full px-3.5 py-2 border flex flex-wrap items-center justify-between gap-2 sm:gap-3"
     style="
       background-color: var(--surface-elevated);
+      border-color: var(--border-strong);
       border-radius: var(--radius-card);
       box-shadow: var(--shadow-modal);
       color: var(--text-primary);
@@ -99,6 +100,12 @@ function handleMoveSelection(folderId, event) {
         {{ allSelected ? 'Deselect all' : 'Select all' }}
       </button>
     </div>
+
+    <span
+      class="hidden sm:block h-4 w-px shrink-0"
+      style="background-color: var(--border-subtle);"
+      aria-hidden="true"
+    />
 
     <div class="flex flex-wrap items-center gap-1">
       <div ref="moveContainerRef" class="relative">
@@ -123,7 +130,7 @@ function handleMoveSelection(folderId, event) {
             :id="movePanelId"
             role="region"
             aria-label="Move notes to folder"
-            class="absolute left-0 sm:left-auto sm:right-0 mt-1.5 z-30 w-52 max-w-[calc(100vw-2rem)] max-h-64 overflow-y-auto p-1.5 space-y-0.5"
+            class="absolute bottom-full mb-2 left-0 sm:left-auto sm:right-0 z-30 w-52 max-w-[calc(100vw-2rem)] max-h-64 overflow-y-auto p-1.5 space-y-0.5"
             style="
               background-color: var(--surface-elevated);
               border-radius: var(--radius-card);

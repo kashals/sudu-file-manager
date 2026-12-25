@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -66,10 +67,11 @@ public class FolderController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteFolder(
         HttpServletRequest request,
-        @PathVariable("id") String folderId
+        @PathVariable("id") String folderId,
+        @RequestParam(name = "noteAction", required = false, defaultValue = "unassign") String noteAction
     ) {
         String deviceId = DeviceIdFilter.resolveDeviceId(request);
-        folderService.deleteFolder(deviceId, folderId);
+        folderService.deleteFolder(deviceId, folderId, noteAction);
         return ResponseEntity.noContent().build();
     }
 }

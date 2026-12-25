@@ -1,5 +1,21 @@
 import { nextTick, onScopeDispose, watch } from 'vue';
 
+function isBlockedByHigherDialog(doc, containerEl) {
+  const dialogs = doc?.querySelectorAll
+    ? Array.from(doc.querySelectorAll('[role="dialog"]'))
+    : doc?.querySelector?.('[role="dialog"]')
+      ? [{}]
+      : [];
+  if (dialogs.length === 0) {
+    return false;
+  }
+  const hostDialog = containerEl?.closest?.('[role="dialog"]') || null;
+  if (!hostDialog) {
+    return true;
+  }
+  return dialogs[dialogs.length - 1] !== hostDialog;
+}
+
 export function usePopoverDismiss({ isOpen, containerRef, triggerRef, onClose }) {
   let listening = false;
 
@@ -19,7 +35,7 @@ export function usePopoverDismiss({ isOpen, containerRef, triggerRef, onClose })
     if (event.key !== 'Escape') {
       return;
     }
-    if (globalThis.document?.querySelector?.('[role="dialog"]')) {
+    if (isBlockedByHigherDialog(globalThis.document, containerRef?.value)) {
       return;
     }
     event.stopImmediatePropagation?.();
@@ -36,7 +52,7 @@ export function usePopoverDismiss({ isOpen, containerRef, triggerRef, onClose })
     }
     globalThis.document?.removeEventListener?.('pointerdown', onDocumentPointerDown);
     globalThis.document?.removeEventListener?.('focusin', onDocumentFocusIn);
-    globalThis.document?.removeEventListener?.('keydown', onDocumentKeydown);
+    globalThis.document?.removeEventListener?.('keydown', onDocumentKeydown, true);
     listening = false;
   }
 
@@ -44,7 +60,7 @@ export function usePopoverDismiss({ isOpen, containerRef, triggerRef, onClose })
     if (open && !listening) {
       globalThis.document?.addEventListener?.('pointerdown', onDocumentPointerDown);
       globalThis.document?.addEventListener?.('focusin', onDocumentFocusIn);
-      globalThis.document?.addEventListener?.('keydown', onDocumentKeydown);
+      globalThis.document?.addEventListener?.('keydown', onDocumentKeydown, true);
       listening = true;
     } else if (!open) {
       detachListeners();

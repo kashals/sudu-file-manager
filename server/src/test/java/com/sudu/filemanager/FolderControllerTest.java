@@ -12,6 +12,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -305,5 +307,212 @@ class FolderControllerTest {
 
         assertThat(folderIds).hasSize(2);
         assertThat(folderIds).containsOnlyNulls();
+    }
+
+    @Test
+    void deleteFolderSupportsArchiveDeleteAndRejectsUnsupportedActions() throws Exception {
+        String deviceId = "folder-action-dev-01";
+
+        MvcResult archiveFolderRes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", deviceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "ToArchive" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String archiveFolderId = objectMapper.readTree(archiveFolderRes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        String archiveNoteId = UUID.randomUUID().toString();
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_pinned, is_archived) VALUES (?, ?, ?, ?, ?, TRUE, FALSE)",
+            archiveNoteId, deviceId, archiveFolderId, "Archive Me", "Body"
+        );
+
+        mockMvc.perform(delete("/api/folders/" + archiveFolderId)
+                .queryParam("noteAction", "INVALID")
+                .header("X-Device-ID", deviceId))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+
+        mockMvc.perform(delete("/api/folders/" + archiveFolderId)
+                .queryParam("noteAction", "ARCHIVE")
+                .header("X-Device-ID", deviceId))
+            .andExpect(status().isNoContent());
+
+        Boolean archivedFlag = jdbcTemplate.queryForObject(
+            "SELECT is_archived FROM notes WHERE id = ? AND device_id = ?",
+            Boolean.class,
+            archiveNoteId, deviceId
+        );
+        Boolean pinnedFlag = jdbcTemplate.queryForObject(
+            "SELECT is_pinned FROM notes WHERE id = ? AND device_id = ?",
+            Boolean.class,
+            archiveNoteId, deviceId
+        );
+        String remainingFolderId = jdbcTemplate.queryForObject(
+            "SELECT folder_id FROM notes WHERE id = ? AND device_id = ?",
+            String.class,
+            archiveNoteId, deviceId
+        );
+        assertThat(archivedFlag).isTrue();
+        assertThat(pinnedFlag).isFalse();
+        assertThat(remainingFolderId).isNull();
+
+        MvcResult purgeFolderRes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", deviceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "ToDelete" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String purgeFolderId = objectMapper.readTree(purgeFolderRes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        String purgeNoteId = UUID.randomUUID().toString();
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived) VALUES (?, ?, ?, ?, ?, FALSE)",
+            purgeNoteId, deviceId, purgeFolderId, "Delete Me", "Body"
+        );
+
+        mockMvc.perform(delete("/api/folders/" + purgeFolderId)
+                .queryParam("noteAction", "delete")
+                .header("X-Device-ID", deviceId))
+            .andExpect(status().isNoContent());
+
+        Integer remainingCount = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM notes WHERE id = ? AND device_id = ?",
+            Integer.class,
+            purgeNoteId, deviceId
+        );
+        assertThat(remainingCount).isZero();
+    }
+
+    @Test
+    void deleteFolderPreservesArchivedNotesAcrossActionsAndIsolatesSiblingsAndOtherDevices() throws Exception {
+        String devicePrimary = "folder-archive-safe-01";
+        String deviceOther = "folder-archive-safe-02";
+
+        MvcResult folderARes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", devicePrimary)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "Delete With Archive" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String folderAId = objectMapper.readTree(folderARes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        MvcResult siblingRes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", devicePrimary)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "Sibling Folder" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String siblingId = objectMapper.readTree(siblingRes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        MvcResult otherDeviceFolderRes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", deviceOther)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "Delete With Archive" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String otherFolderId = objectMapper.readTree(otherDeviceFolderRes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        Timestamp frozenUpdatedAt = Timestamp.from(Instant.parse("2025-01-01T00:00:00Z"));
+        String aActiveId = UUID.randomUUID().toString();
+        String aArchivedId = UUID.randomUUID().toString();
+        String siblingNoteId = UUID.randomUUID().toString();
+        String otherDeviceNoteId = UUID.randomUUID().toString();
+
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived) VALUES (?, ?, ?, ?, ?, FALSE)",
+            aActiveId, devicePrimary, folderAId, "Active A", "Body"
+        );
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived, updated_at) VALUES (?, ?, ?, ?, ?, TRUE, ?)",
+            aArchivedId, devicePrimary, folderAId, "Archived A", "Body", frozenUpdatedAt
+        );
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived) VALUES (?, ?, ?, ?, ?, FALSE)",
+            siblingNoteId, devicePrimary, siblingId, "Sibling Active", "Body"
+        );
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived) VALUES (?, ?, ?, ?, ?, FALSE)",
+            otherDeviceNoteId, deviceOther, otherFolderId, "Other Active", "Body"
+        );
+
+        mockMvc.perform(delete("/api/folders/" + folderAId)
+                .queryParam("noteAction", "delete")
+                .header("X-Device-ID", devicePrimary))
+            .andExpect(status().isNoContent());
+
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM notes WHERE id = ?", Integer.class, aActiveId
+        )).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT is_archived FROM notes WHERE id = ?", Boolean.class, aArchivedId
+        )).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT folder_id FROM notes WHERE id = ?", String.class, aArchivedId
+        )).isNull();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT updated_at FROM notes WHERE id = ?", Timestamp.class, aArchivedId
+        ).toInstant()).isEqualTo(frozenUpdatedAt.toInstant());
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT folder_id FROM notes WHERE id = ?", String.class, siblingNoteId
+        )).isEqualTo(siblingId);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT folder_id FROM notes WHERE id = ?", String.class, otherDeviceNoteId
+        )).isEqualTo(otherFolderId);
+
+        MvcResult folderCRes = mockMvc.perform(post("/api/folders")
+                .header("X-Device-ID", devicePrimary)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "name": "Archive With Archive" }
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String folderCId = objectMapper.readTree(folderCRes.getResponse().getContentAsString())
+            .get("id").asText();
+
+        String cActiveId = UUID.randomUUID().toString();
+        String cArchivedId = UUID.randomUUID().toString();
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_pinned, is_archived) VALUES (?, ?, ?, ?, ?, TRUE, FALSE)",
+            cActiveId, devicePrimary, folderCId, "Active C", "Body"
+        );
+        jdbcTemplate.update(
+            "INSERT INTO notes (id, device_id, folder_id, title, content, is_archived, updated_at) VALUES (?, ?, ?, ?, ?, TRUE, ?)",
+            cArchivedId, devicePrimary, folderCId, "Archived C", "Body", frozenUpdatedAt
+        );
+
+        mockMvc.perform(delete("/api/folders/" + folderCId)
+                .queryParam("noteAction", "archive")
+                .header("X-Device-ID", devicePrimary))
+            .andExpect(status().isNoContent());
+
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT is_archived FROM notes WHERE id = ?", Boolean.class, cActiveId
+        )).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT is_pinned FROM notes WHERE id = ?", Boolean.class, cActiveId
+        )).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT folder_id FROM notes WHERE id = ?", String.class, cActiveId
+        )).isNull();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT updated_at FROM notes WHERE id = ?", Timestamp.class, cArchivedId
+        ).toInstant()).isEqualTo(frozenUpdatedAt.toInstant());
     }
 }

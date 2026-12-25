@@ -2,6 +2,7 @@
 import { AlertCircle, Archive, FileText, Files, Plus, RotateCw } from 'lucide-vue-next';
 import { SYSTEM_VIEWS } from '../../constants/folders.js';
 import { useDelayedLoading } from '../../composables/useDelayedLoading.js';
+import { createNoteDropTarget } from '../../composables/useNoteDropTarget.js';
 import FolderItem from './FolderItem.vue';
 
 const FOLDER_SKELETON_SLOTS = [
@@ -54,10 +55,24 @@ const emit = defineEmits([
   'edit-folder',
   'delete-folder',
   'retry',
-  'drop-note',
+  'drop-notes',
+  'drop-archive',
 ]);
 
 const showSkeleton = useDelayedLoading(() => props.isLoading);
+
+const unassignedDrop = createNoteDropTarget((noteIds) => {
+  emit('drop-notes', { folderId: null, noteIds });
+});
+
+const archivedDrop = createNoteDropTarget((noteIds) => {
+  emit('drop-archive', { noteIds });
+});
+
+const viewDropTargets = {
+  [SYSTEM_VIEWS.UNASSIGNED]: unassignedDrop,
+  [SYSTEM_VIEWS.ARCHIVED]: archivedDrop,
+};
 </script>
 
 <template>
@@ -71,7 +86,16 @@ const showSkeleton = useDelayedLoading(() => props.isLoading);
       </p>
 
       <ul class="space-y-1 list-none p-0 m-0">
-        <li v-for="view in WORKSPACE_VIEWS" :key="view.key">
+        <li
+          v-for="view in WORKSPACE_VIEWS"
+          :key="view.key"
+          style="border-radius: var(--radius-control);"
+          :class="viewDropTargets[view.key]?.isDragOver.value ? 'nav-row-drop' : ''"
+          @dragenter="viewDropTargets[view.key]?.onDragEnter($event)"
+          @dragover="viewDropTargets[view.key]?.onDragOver($event)"
+          @dragleave="viewDropTargets[view.key]?.onDragLeave($event)"
+          @drop="viewDropTargets[view.key]?.onDrop($event)"
+        >
           <button
             type="button"
             class="btn-tactile nav-row w-full min-h-[44px] lg:min-h-[36px] px-2.5 flex items-center justify-between gap-2 text-left"
@@ -215,7 +239,7 @@ const showSkeleton = useDelayedLoading(() => props.isLoading);
             @select="emit('select-folder', $event)"
             @edit="emit('edit-folder', $event)"
             @delete="emit('delete-folder', $event)"
-            @drop-note="emit('drop-note', $event)"
+            @drop-notes="emit('drop-notes', $event)"
           />
         </ul>
       </div>

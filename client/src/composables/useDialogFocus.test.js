@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, ref } from 'vue';
 import {
   acquireScrollLock,
+  getFocusableElements,
   releaseScrollLock,
   resolveInitialFocusTarget,
   trapFocusKeydown,
+  useDialogFocus,
 } from './useDialogFocus.js';
 
 function createMockDocument() {
@@ -51,6 +54,13 @@ describe('useDialogFocus helpers', () => {
   it('closes on Escape only when canClose allows it', () => {
     const onClose = vi.fn();
     const stopPropagation = vi.fn();
+
+    const prevented = trapFocusKeydown(
+      { key: 'Tab', defaultPrevented: true, shiftKey: false },
+      null,
+      { onClose }
+    );
+    expect(prevented).toBe(false);
 
     const blocked = trapFocusKeydown(
       { key: 'Escape', stopPropagation },
@@ -136,5 +146,127 @@ describe('useDialogFocus helpers', () => {
     ).toBe(true);
     expect(preventEmptyTab).toHaveBeenCalledTimes(1);
     expect(containerOnly.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('excludes focusable elements nested inside inert containers or hidden elements', () => {
+    const activeControl = {
+      label: 'active',
+      closest: () => null,
+    };
+    const inertControl = {
+      label: 'hidden-in-drawer',
+      closest: (selector) => (selector === '[inert]' ? {} : null),
+    };
+    const nativeHiddenControl = {
+      label: 'native-hidden',
+      hidden: true,
+      closest: () => null,
+    };
+    const originalWindow = globalThis.window;
+    globalThis.window = {
+      getComputedStyle: (el) => ({
+        display: el.display || 'block',
+        visibility: 'visible',
+      }),
+    };
+    try {
+      const hiddenParent = { nodeType: 1, display: 'none', parentElement: null };
+      const styledHiddenChild = {
+        label: 'lg-hidden-child',
+        nodeType: 1,
+        parentElement: hiddenParent,
+        closest: () => null,
+      };
+      const container = createContainer([activeControl, inertControl, nativeHiddenControl, styledHiddenChild]);
+      expect(getFocusableElements(container)).toEqual([activeControl]);
+    } finally {
+      globalThis.window = originalWindow;
+    }
+  });
+
+  describe('stacked dialogs coordination', () => {
+    let originalDocument;
+
+    beforeEach(() => {
+      originalDocument = globalThis.document;
+    });
+
+    afterEach(() => {
+      globalThis.document = originalDocument;
+    });
+
+    it('routes Escape and focus restoration strictly to the topmost open dialog', async () => {
+      const listeners = new Set();
+      const opener = createFocusableButton('opener');
+      const editorTrigger = createFocusableButton('editorTrigger');
+      const confirmBtn = createFocusableButton('confirmBtn');
+      const fakeDoc = {
+        activeElement: opener,
+        body: { style: { overflow: '' } },
+        addEventListener(type, fn) {
+          if (type === 'keydown') {
+            listeners.add(fn);
+          }
+        },
+        removeEventListener(type, fn) {
+          if (type === 'keydown') {
+            listeners.delete(fn);
+          }
+        },
+      };
+      globalThis.document = fakeDoc;
+
+      const editorOpen = ref(true);
+      const confirmOpen = ref(false);
+      const editorClose = vi.fn(() => {
+        editorOpen.value = false;
+      });
+      const confirmClose = vi.fn(() => {
+        confirmOpen.value = false;
+      });
+      const editorContainer = ref({
+        querySelector: () => editorTrigger,
+        querySelectorAll: () => [editorTrigger],
+      });
+      const confirmContainer = ref({
+        querySelector: () => confirmBtn,
+        querySelectorAll: () => [confirmBtn],
+      });
+
+      const scope = effectScope();
+      scope.run(() => {
+        useDialogFocus({ isOpen: editorOpen, containerRef: editorContainer, onClose: editorClose });
+        useDialogFocus({ isOpen: confirmOpen, containerRef: confirmContainer, onClose: confirmClose });
+      });
+
+      await nextTick();
+      expect(editorTrigger.focus).toHaveBeenCalledTimes(1);
+      fakeDoc.activeElement = editorTrigger;
+
+      confirmOpen.value = true;
+      await nextTick();
+      await nextTick();
+      expect(confirmBtn.focus).toHaveBeenCalledTimes(1);
+
+      const stopPropagation = vi.fn();
+      for (const fn of Array.from(listeners)) {
+        fn({ key: 'Escape', stopPropagation });
+      }
+      expect(confirmClose).toHaveBeenCalledTimes(1);
+      expect(editorClose).not.toHaveBeenCalled();
+
+      await nextTick();
+      expect(editorTrigger.focus).toHaveBeenCalledTimes(2);
+
+      for (const fn of Array.from(listeners)) {
+        fn({ key: 'Escape', stopPropagation });
+      }
+      expect(editorClose).toHaveBeenCalledTimes(1);
+
+      await nextTick();
+      expect(opener.focus).toHaveBeenCalledTimes(1);
+
+      scope.stop();
+    });
   });
 });

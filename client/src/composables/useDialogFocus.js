@@ -1,10 +1,15 @@
-import { nextTick, onUnmounted, watch } from 'vue';
+import { nextTick, onScopeDispose, watch } from 'vue';
 
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
 // Ref-counted per document so stacked overlays do not clobber each other
 const scrollLockCounts = new WeakMap();
+const openDialogStack = [];
+
+export function isTopDialog(dialogToken, stack = openDialogStack) {
+  return stack.length > 0 && stack[stack.length - 1] === dialogToken;
+}
 
 export function acquireScrollLock(doc = globalThis.document) {
   if (!doc?.body) {
@@ -33,8 +38,34 @@ export function releaseScrollLock(doc = globalThis.document) {
   scrollLockCounts.set(doc, count - 1);
 }
 
+function isElementHidden(element) {
+  if (!element || element.hidden) {
+    return true;
+  }
+  if (element.nodeType !== 1 || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return false;
+  }
+  let current = element;
+  while (current && current.nodeType === 1) {
+    if (current.hidden) {
+      return true;
+    }
+    const styles = window.getComputedStyle(current);
+    if (styles.display === 'none' || styles.visibility === 'hidden') {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 export function getFocusableElements(container) {
-  return container ? Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)) : [];
+  if (!container) {
+    return [];
+  }
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (element) => !element.closest?.('[inert]') && !isElementHidden(element)
+  );
 }
 
 export function resolveInitialFocusTarget(container) {
@@ -42,7 +73,7 @@ export function resolveInitialFocusTarget(container) {
     return null;
   }
   const marked = container.querySelector('[data-initial-focus]');
-  if (marked && !marked.disabled) {
+  if (marked && !marked.disabled && !marked.closest?.('[inert]') && !isElementHidden(marked)) {
     return marked;
   }
   return getFocusableElements(container)[0] ?? container;
@@ -84,7 +115,7 @@ function wrapTabFocus(event, container, activeElement) {
 }
 
 export function trapFocusKeydown(event, container, options = {}) {
-  if (!event) {
+  if (!event || event.defaultPrevented) {
     return false;
   }
   if (event.key === 'Escape') {
@@ -114,7 +145,7 @@ export function useBodyScrollLock(isLockedSource) {
   }
 
   watch(isLockedSource, syncLock, { immediate: true });
-  onUnmounted(() => syncLock(false));
+  onScopeDispose(() => syncLock(false));
 }
 
 function restorePreviousFocus(previousElement) {
@@ -129,11 +160,15 @@ function restorePreviousFocus(previousElement) {
 
 export function useDialogFocus({ isOpen, containerRef, onClose, canClose }) {
   useBodyScrollLock(isOpen);
+  const dialogToken = Symbol('dialog');
   let previousActiveElement = null;
   let opened = false;
   let listening = false;
 
   function handleDocumentKeydown(event) {
+    if (!isTopDialog(dialogToken)) {
+      return;
+    }
     trapFocusKeydown(event, containerRef?.value, { onClose, canClose });
   }
 
@@ -144,8 +179,24 @@ export function useDialogFocus({ isOpen, containerRef, onClose, canClose }) {
     }
   }
 
+  function pushToDialogStack() {
+    const existingIndex = openDialogStack.indexOf(dialogToken);
+    if (existingIndex !== -1) {
+      openDialogStack.splice(existingIndex, 1);
+    }
+    openDialogStack.push(dialogToken);
+  }
+
+  function removeFromDialogStack() {
+    const existingIndex = openDialogStack.indexOf(dialogToken);
+    if (existingIndex !== -1) {
+      openDialogStack.splice(existingIndex, 1);
+    }
+  }
+
   function focusDialogOnOpen() {
     opened = true;
+    pushToDialogStack();
     const active = globalThis.document?.activeElement;
     previousActiveElement = active && typeof active.focus === 'function' ? active : null;
     if (!listening) {
@@ -153,7 +204,7 @@ export function useDialogFocus({ isOpen, containerRef, onClose, canClose }) {
       listening = true;
     }
     nextTick(() => {
-      if (!opened) {
+      if (!opened || !isTopDialog(dialogToken)) {
         return;
       }
       resolveInitialFocusTarget(containerRef?.value)?.focus?.();
@@ -162,13 +213,14 @@ export function useDialogFocus({ isOpen, containerRef, onClose, canClose }) {
 
   function restoreOnClose() {
     opened = false;
+    removeFromDialogStack();
     detachKeydownListener();
     restorePreviousFocus(previousActiveElement);
     previousActiveElement = null;
   }
 
   watch(isOpen, (open) => (open ? focusDialogOnOpen() : restoreOnClose()), { immediate: true });
-  onUnmounted(restoreOnClose);
+  onScopeDispose(restoreOnClose);
 
   return {
     handleKeydown: handleDocumentKeydown,
