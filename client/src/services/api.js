@@ -3,9 +3,10 @@ import axios from 'axios';
 const DEVICE_ID_KEY = 'sudu_device_id';
 const DEVICE_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 
-const API_BASE_URL =
+const rawBaseUrl =
   import.meta.env.VITE_API_BASE_URL ||
   (typeof window !== 'undefined' ? '/api' : 'http://localhost:8080/api');
+const API_BASE_URL = rawBaseUrl.trim().replace(/\/+$/, '') || '/api';
 
 function generateDeviceId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
