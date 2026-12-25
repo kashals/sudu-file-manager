@@ -2,7 +2,8 @@
 
 A full-stack note and folder management app built with Vue 3, Spring Boot, and MySQL/H2 for the SuDu AI Full-Stack Web Developer pre-task.
 
-**Live Demo:** Pending deployment (will update once hosted)
+**Live App:** https://sudu-file-manager.vercel.app
+**API Swagger Docs:** https://sudu-file-manager-api.onrender.com/swagger-ui.html
 
 ## Features
 
