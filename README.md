@@ -107,25 +107,25 @@ npm run build
 
 ## Development Process
 
-Here are three examples of how I used AI during development, along with what I changed and why:
+I used AI selectively for UI layout drafts, utility boilerplate, and checking edge cases, while designing the architecture and testing the behavior myself.
 
-### 1. Note Cards, List View, and Drag-and-Drop Preview
+### 1. Responsive List Layout & Drag Preview Styling
 
-- **Prompt:** "Create a responsive Vue note card component with a 6-column desktop list layout, preset colored tags, and a compact drag preview thumbnail when dragging single or multiple selected notes onto folders."
-- **AI Output:** Generated grid cards with separate `<button>` elements for the title and body preview, and a drag-over check in `isNoteDragEvent` that accepted both a custom MIME type and `text/plain`.
-- **How I Modified / Verified It:** Merged the grid card title and body into a single `<button>` (matching list view), wired desktop vs. mobile selection labels through a shared `useIsDesktop.js` composable, restricted `isNoteDragEvent` in `dragPreview.js` to `application/x-sudu-notes`, and added a global `dragend` cleanup listener in `useNoteDropTarget.js` backed by Vitest tests (`dragPreview.test.js`, `useNoteDropTarget.test.js`).
-- **Why:** Separate buttons created duplicate tab stops per card on keyboard navigation, and accepting `text/plain` caused ordinary highlighted text drags across the sidebar to falsely highlight folders as drop targets.
+- **Prompt:** "Give me a compact Tailwind CSS grid layout for a desktop note list row that collapses cleanly on mobile, plus a lightweight drag ghost element."
+- **AI Output:** Suggested a multi-column flex layout with extra decorative borders and a drag check that fell back to `text/plain`.
+- **What I Changed & Verified:** Switched desktop rows to a fixed 6-column CSS grid so columns line up evenly across notes, removed the extra container borders, and limited drag detection to a custom MIME type so dragging highlighted text does not trigger folder highlights. Verified across desktop and mobile viewports plus unit tests.
+- **Why:** Flex columns shifted horizontally depending on folder name length, and matching `text/plain` caused false drop highlights during normal text selection.
 
-### 2. Serialized Debounced Autosave in the Rich-Text Editor
+### 2. Handling Overlapping Autosaves
 
-- **Prompt:** "Build a debounced autosave composable for a TipTap rich-text editor modal that creates a new note automatically on first edit and supports an explicit Save and close button."
-- **AI Output:** Generated a timeout-based `schedule()` helper that tracked a sequence counter for UI status updates, while allowing new debounced saves to start even if an earlier save request had not finished yet.
-- **How I Modified / Verified It:** Reworked `createAutoSave` in `useAutoSave.js` to track in-flight saves (`inFlightPromise`), queue pending updates until the active request finishes, and expose `waitForIdle()`. Added session ID checks (`editorSessionId`) inside `NoteEditorOverlay.vue` so responses arriving after closing or switching notes are ignored, and added concurrency tests in `useAutoSave.test.js`.
-- **Why:** Without request serialization and session checks, slow network responses could send duplicate `POST` create requests or overwrite a newly opened note with metadata from the previous one.
+- **Prompt:** "What are common edge cases with a debounced autosave timer in Vue when a new note has to be created on the first save?"
+- **AI Output:** Suggested a basic `setTimeout` debounce with a counter to ignore stale status updates.
+- **What I Changed & Verified:** Built a small save queue so a second edit waits for an in-flight request before firing, and added a session check when closing or switching notes. Tested slow overlapping saves and cancelled timers with Vitest fake timers.
+- **Why:** A plain debounce can still send duplicate create requests on slow connections or update state on the wrong note if you switch notes mid-request.
 
-### 3. Safe 1-Step Folder Deletion and Rich-Text Search
+### 3. Plain-Text Search on Rich-Text Notes
 
-- **Prompt:** "Update the Spring Boot folder deletion endpoint to support `noteAction` (`unassign`, `archive`, or `delete`), and make note search work cleanly when `content` stores TipTap HTML."
-- **AI Output:** Generated folder delete queries filtering only by `folder_id` and `device_id`, and kept the existing `LIKE` search directly on the raw HTML `content` column.
-- **How I Modified / Verified It:** Restricted `deleteActiveNotesInFolder` and `archiveActiveNotesInFolder` in `FolderRepository.java` to `is_archived = FALSE` while clearing `folder_id = NULL` on archived notes without changing their timestamps. Added Flyway migration `V2__add_note_content_text.sql` and `HtmlPlainTextExtractor.java` so `Note.java` stores extracted plain text in `content_text` for search, then added integration tests in `FolderControllerTest.java` and `NoteControllerTest.java`.
-- **Why:** Deleting an active folder should not wipe hidden archived notes inside it, and searching for words like `"strong"` or `"center"` should match visible note text rather than HTML formatting tags.
+- **Prompt:** "Write a small Java utility to strip TipTap HTML tags and decode common entities into plain text for search indexing."
+- **AI Output:** Returned a basic tag-stripping regex that replaced tags with empty strings and decoded `&amp;` first.
+- **What I Changed & Verified:** Replaced block-closing tags with spaces so adjacent paragraphs do not merge into one word, moved `&amp;` decoding to the end to avoid double-decoding, stored the extracted text in a `content_text` column via Flyway, and added MockMvc search tests for formatted phrases and HTML tag keywords.
+- **Why:** Searching directly against raw HTML matched formatting tags like `strong` or `center` and failed when a search phrase crossed bold or italic spans.

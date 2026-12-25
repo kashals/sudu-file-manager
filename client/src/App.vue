@@ -16,6 +16,7 @@ import ToastStack from './components/ui/ToastStack.vue';
 import { SYSTEM_VIEWS } from './constants/folders.js';
 import { NOTES_PER_PAGE } from './constants/notes.js';
 import { clearNoteDraft } from './composables/useAutoSave.js';
+import { isTransientWakeMessage, useBackendWakeup } from './composables/useBackendWakeup.js';
 import { useFolders } from './composables/useFolders.js';
 import { useNotes } from './composables/useNotes.js';
 import { useNoteFilters } from './composables/useNoteFilters.js';
@@ -269,6 +270,10 @@ async function withPendingNote(noteId, action) {
 async function refreshWorkspaceData(clearExisting = false) {
   await Promise.all([refreshNotes(clearExisting), loadFolders()]);
 }
+
+const backendWakeup = useBackendWakeup({
+  onReady: () => refreshWorkspaceData(),
+});
 
 function handleToggleTheme() {
   const darkNow = toggleTheme();
@@ -937,8 +942,15 @@ useKeyboardShortcuts({
   },
 });
 
-onMounted(() => {
-  refreshWorkspaceData();
+onMounted(async () => {
+  await refreshWorkspaceData();
+  if (
+    notes.value.length === 0
+    && folders.value.length === 0
+    && (isTransientWakeMessage(notesError.value) || isTransientWakeMessage(foldersError.value))
+  ) {
+    backendWakeup.start();
+  }
 });
 </script>
 
@@ -954,9 +966,9 @@ onMounted(() => {
         :folders="folders"
         :active-view="activeView"
         :active-folder-id="activeFolderId"
-        :is-loading="isFoldersLoading"
+        :is-loading="isFoldersLoading || backendWakeup.isWaking.value"
         :has-loaded="hasFoldersLoaded"
-        :error="foldersError"
+        :error="backendWakeup.isWaking.value ? null : foldersError"
         @select-view="handleSelectView"
         @select-folder="handleSelectFolder"
         @create-folder="openCreateFolderModal"
@@ -1016,15 +1028,30 @@ onMounted(() => {
         @update:view-mode="setViewMode"
       />
 
+      <div
+        v-if="backendWakeup.isWaking.value"
+        role="status"
+        aria-live="polite"
+        class="px-3.5 py-2.5 text-sm border"
+        style="
+          background-color: var(--surface);
+          border-color: var(--border-subtle);
+          border-radius: var(--radius-control);
+          color: var(--text-secondary);
+        "
+      >
+        Starting server... First load can take up to a minute on free hosting. Retrying automatically.
+      </div>
+
       <NoteList
         :notes="paginatedItems"
         :folders="folders"
         :view-mode="viewMode"
         :selected-ids="selectedNoteIds"
         :pending-note-ids="pendingNoteIds"
-        :is-loading="isNotesLoading"
+        :is-loading="isNotesLoading || backendWakeup.isWaking.value"
         :has-loaded="hasNotesLoaded"
-        :error="notesError"
+        :error="backendWakeup.isWaking.value ? null : notesError"
         :search-query="debouncedQuery"
         :selected-categories="selectedCategories"
         :selected-tags="selectedTags"
