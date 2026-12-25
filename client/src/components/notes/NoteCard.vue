@@ -175,7 +175,7 @@ function handleDragEnd() {
     :class="[
       isListMode
         ? 'px-4 py-3 flex flex-col gap-1.5 lg:grid lg:grid-cols-[24px_minmax(0,1fr)_116px_86px_84px_88px] lg:items-center lg:gap-x-3 lg:gap-y-0 lg:py-2.5'
-        : 'p-4 flex flex-col justify-between gap-3.5 min-h-[164px] sm:min-h-[176px]',
+        : 'p-4 flex flex-col justify-between gap-3.5 min-h-[140px] sm:min-h-[176px]',
       isDragging || isDragDimmed ? 'opacity-45' : '',
       longPress.isPressing.value ? 'scale-[0.985] select-none' : '',
     ]"
@@ -340,58 +340,58 @@ function handleDragEnd() {
     </template>
 
     <template v-else>
-      <div class="space-y-3 min-w-0">
-        <div class="flex items-center justify-between gap-2 min-w-0 min-h-[28px]">
-          <div class="flex items-center gap-2 min-w-0 flex-1">
-            <button
-              data-no-longpress
-              type="button"
-              role="checkbox"
-              class="btn-tactile min-w-[44px] min-h-[44px] lg:min-w-[24px] lg:min-h-[24px] -my-2 -ml-2.5 lg:my-0 lg:ml-0 items-center justify-center shrink-0"
-              :class="isSelectionMode ? 'flex' : 'hidden lg:flex'"
-              style="border-radius: var(--radius-control);"
-              :aria-checked="isSelected"
-              :aria-label="'Select note ' + note.title"
-              @click="emit('toggle-select', note.id)"
-            >
-              <span
-                class="w-4 h-4 rounded-[4px] flex items-center justify-center border transition-colors duration-150"
-                :style="{
-                  backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
-                  borderColor: isSelected ? 'var(--accent)' : 'var(--text-tertiary)',
-                  color: 'var(--accent-on)',
-                }"
-                aria-hidden="true"
+      <div class="space-y-2.5 lg:space-y-3 min-w-0">
+        <div class="flex items-start justify-between gap-2 min-w-0 lg:block lg:space-y-3">
+          <div class="contents lg:flex lg:items-center lg:justify-between lg:gap-2 lg:min-w-0 lg:min-h-[28px]">
+            <div class="contents lg:flex lg:items-center lg:gap-2 lg:min-w-0 lg:flex-1">
+              <button
+                data-no-longpress
+                type="button"
+                role="checkbox"
+                class="btn-tactile min-w-[44px] min-h-[44px] lg:min-w-[24px] lg:min-h-[24px] -my-2 -ml-2.5 lg:my-0 lg:ml-0 items-center justify-center shrink-0"
+                :class="isSelectionMode ? 'flex' : 'hidden lg:flex'"
+                style="border-radius: var(--radius-control);"
+                :aria-checked="isSelected"
+                :aria-label="'Select note ' + note.title"
+                @click="emit('toggle-select', note.id)"
               >
-                <Check v-if="isSelected" :size="11" :stroke-width="2.75" />
-              </span>
-            </button>
+                <span
+                  class="w-4 h-4 rounded-[4px] flex items-center justify-center border transition-colors duration-150"
+                  :style="{
+                    backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
+                    borderColor: isSelected ? 'var(--accent)' : 'var(--text-tertiary)',
+                    color: 'var(--accent-on)',
+                  }"
+                  aria-hidden="true"
+                >
+                  <Check v-if="isSelected" :size="11" :stroke-width="2.75" />
+                </span>
+              </button>
 
-            <Pin
-              v-if="note.pinned"
-              :size="13"
-              class="shrink-0"
-              style="color: var(--accent);"
-              aria-hidden="true"
-            />
-
-            <span
-              v-if="folder"
-              class="flex items-center gap-1.5 min-w-0 text-xs"
-              style="color: var(--text-tertiary);"
-            >
-              <span
-                class="w-2 h-2 rounded-full shrink-0"
-                :style="{ backgroundColor: folder.color }"
+              <Pin
+                v-if="note.pinned"
+                :size="13"
+                class="hidden lg:block shrink-0"
+                style="color: var(--accent);"
                 aria-hidden="true"
               />
-              <span class="truncate">{{ folder.name }}</span>
-            </span>
-          </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
+              <span
+                v-if="folder"
+                class="hidden lg:flex items-center gap-1.5 min-w-0 text-xs"
+                style="color: var(--text-tertiary);"
+              >
+                <span
+                  class="w-2 h-2 rounded-full shrink-0"
+                  :style="{ backgroundColor: folder.color }"
+                  aria-hidden="true"
+                />
+                <span class="truncate">{{ folder.name }}</span>
+              </span>
+            </div>
+
             <span
-              class="inline-flex items-center px-2 py-0.5 text-[11px] font-medium shrink-0"
+              class="hidden lg:inline-flex items-center px-2 py-0.5 text-[11px] font-medium shrink-0"
               style="
                 background-color: var(--surface-inset);
                 color: var(--text-secondary);
@@ -400,42 +400,68 @@ function handleDragEnd() {
             >
               {{ note.category }}
             </span>
-
-            <button
-              v-if="!isSelectionMode"
-              data-no-longpress
-              type="button"
-              class="btn-tactile ghost-control lg:hidden min-w-[44px] min-h-[44px] -my-2 -mr-2 flex items-center justify-center shrink-0"
-              style="border-radius: var(--radius-control);"
-              :disabled="isMutating"
-              :aria-label="'Actions for ' + note.title"
-              @click="emit('open-actions', note)"
-            >
-              <MoreVertical :size="16" aria-hidden="true" />
-            </button>
           </div>
+
+          <button
+            type="button"
+            class="btn-tactile block flex-1 lg:flex-none w-full text-left space-y-1.5 min-w-0"
+            style="border-radius: var(--radius-control);"
+            :aria-label="primaryActionLabel"
+            @click="handlePrimaryClick"
+          >
+            <div class="flex items-center gap-1.5 min-w-0">
+              <Pin
+                v-if="note.pinned"
+                :size="13"
+                class="lg:hidden shrink-0"
+                style="color: var(--accent);"
+                aria-hidden="true"
+              />
+              <h3 class="text-[17px] font-semibold leading-snug m-0 truncate min-w-0">
+                {{ note.title }}
+              </h3>
+            </div>
+
+            <p
+              class="text-[13.5px] leading-relaxed m-0 line-clamp-2 break-words"
+              :style="{ color: previewText ? 'var(--text-secondary)' : 'var(--text-muted)' }"
+            >
+              {{ previewText || 'No additional text' }}
+            </p>
+          </button>
+
+          <button
+            v-if="!isSelectionMode"
+            data-no-longpress
+            type="button"
+            class="btn-tactile ghost-control lg:hidden min-w-[44px] min-h-[44px] -mt-2.5 -mb-2 -mr-2 flex items-center justify-center shrink-0"
+            style="border-radius: var(--radius-control);"
+            :disabled="isMutating"
+            :aria-label="'Actions for ' + note.title"
+            @click="emit('open-actions', note)"
+          >
+            <MoreVertical :size="16" aria-hidden="true" />
+          </button>
         </div>
 
-        <button
-          type="button"
-          class="btn-tactile block w-full text-left space-y-1.5 min-w-0"
-          style="border-radius: var(--radius-control);"
-          :aria-label="primaryActionLabel"
-          @click="handlePrimaryClick"
+        <div
+          v-if="folder || visibleTags.length > 0"
+          class="flex flex-wrap items-center gap-1.5 min-w-0"
+          :class="visibleTags.length === 0 ? 'lg:hidden' : ''"
         >
-          <h3 class="text-[17px] font-semibold leading-snug m-0 truncate">
-            {{ note.title }}
-          </h3>
-
-          <p
-            class="text-[13.5px] leading-relaxed m-0 line-clamp-2 break-words"
-            :style="{ color: previewText ? 'var(--text-secondary)' : 'var(--text-muted)' }"
+          <span
+            v-if="folder"
+            class="inline-flex lg:hidden items-center gap-1.5 min-w-0 max-w-[140px] text-xs mr-1"
+            style="color: var(--text-tertiary);"
           >
-            {{ previewText || 'No additional text' }}
-          </p>
-        </button>
+            <span
+              class="w-2 h-2 rounded-full shrink-0"
+              :style="{ backgroundColor: folder.color }"
+              aria-hidden="true"
+            />
+            <span class="truncate">{{ folder.name }}</span>
+          </span>
 
-        <div v-if="visibleTags.length > 0" class="flex flex-wrap items-center gap-1.5 min-w-0">
           <span
             v-for="tag in visibleTags"
             :key="tag"
@@ -471,6 +497,17 @@ function handleDragEnd() {
             {{ formattedDate }}
           </span>
         </div>
+
+        <span
+          class="inline-flex lg:hidden items-center px-2 py-0.5 text-[11px] font-medium shrink-0"
+          style="
+            background-color: var(--surface-inset);
+            color: var(--text-secondary);
+            border-radius: var(--radius-control);
+          "
+        >
+          {{ note.category }}
+        </span>
 
         <div
           data-no-longpress

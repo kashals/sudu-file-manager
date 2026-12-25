@@ -18,14 +18,14 @@ function getToastAccent(variant) {
 <template>
   <Teleport to="body">
     <div
-      class="fixed bottom-[84px] lg:bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 z-[60] flex flex-col items-start sm:items-end gap-2 pointer-events-none"
+      class="fixed bottom-5 left-4 right-[88px] sm:bottom-[84px] sm:left-auto sm:right-4 lg:bottom-4 z-[60] flex flex-col items-start sm:items-end gap-2 pointer-events-none"
       aria-label="Notifications"
     >
       <TransitionGroup name="toast-slide">
         <div
           v-for="toast in toasts"
           :key="toast.id"
-          class="pointer-events-auto w-fit max-w-[calc(100vw-1.5rem)] sm:min-w-[260px] sm:max-w-[360px] flex items-center gap-2 sm:gap-2.5 pl-3 pr-0.5 py-0.5 sm:pl-3.5 sm:pr-1 sm:py-1"
+          class="pointer-events-auto w-fit max-w-full sm:min-w-[260px] sm:max-w-[360px] flex items-center gap-2 sm:gap-2.5 pl-3 pr-0.5 py-0.5 sm:pl-3.5 sm:pr-1 sm:py-1"
           :role="toast.variant === 'error' ? 'alert' : 'status'"
           :aria-live="toast.variant === 'error' ? 'assertive' : 'polite'"
           style="
